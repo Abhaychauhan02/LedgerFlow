@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertCircle, DatabaseZap, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,23 +12,31 @@ import { PartnerCards, type PartnerCardItem } from '@/components/sections/partne
 import { CurrentLot, type CurrentLotView } from '@/components/sections/current-lot';
 import { SalesList, type SaleItem } from '@/components/sections/sales-list';
 import { ExpensesList, type ExpenseItem } from '@/components/sections/expenses-list';
-import { InvestmentsList } from '@/components/sections/investments-list';
+import { InvestmentsList, type InvestmentItem } from '@/components/sections/investments-list';
 import { ProfitSection } from '@/components/sections/profit-section';
 import { ActivityTimeline, type ActivityItem } from '@/components/sections/activity-timeline';
+import { LotHistory, type LotHistoryItem } from '@/components/sections/lot-history';
 import { BottomNav, type View } from '@/components/sections/bottom-nav';
 import { Fab } from '@/components/sections/fab';
 import { AddSheet, type AddSheetPayload, type AddType } from '@/components/sections/add-sheet';
 import { SectionHeader } from '@/components/shared/section-header';
 import {
   createExpense,
+  createInvestment,
+  createLot,
   createSale,
   deleteExpense,
+  deleteInvestment,
   deleteSale,
   getApiErrorMessage,
+  getInvestments,
+  getLots,
   type DashboardExpense,
+  type DashboardInvestment,
   type DashboardLot,
   type DashboardSale,
   type DashboardSummary,
+  type LotRecord,
 } from '@/lib/api';
 import { useLedgerflowDashboard } from '@/hooks/use-ledgerflow-dashboard';
 
@@ -39,45 +47,173 @@ const pageTransition = {
   transition: { duration: 0.3, ease: 'easeOut' as const },
 };
 
-const INITIAL_INVESTMENT = 40000;
 const PARTNERS = [
   { name: 'Abhay Chauhan', initials: 'AC', color: 'from-orange-400 to-amber-500' },
   { name: 'Payal Tiwari', initials: 'PT', color: 'from-amber-500 to-orange-600' },
   { name: 'Utkarsh Bhardwaj', initials: 'UB', color: 'from-sky-500 to-cyan-500' },
-] as const;
-const VALID_PARTNER_NAMES = new Set<string>(PARTNERS.map((partner) => partner.name));
+];
 
 export default function Home() {
   const [view, setView] = useState<View>('dashboard');
   const [addType, setAddType] = useState<AddType>(null);
   const [mutationPending, setMutationPending] = useState(false);
   const [deletePendingId, setDeletePendingId] = useState<string | null>(null);
+  const [lots, setLots] = useState<LotRecord[]>([]);
+  const [lotsLoading, setLotsLoading] = useState(true);
+  const [lotsError, setLotsError] = useState<string | null>(null);
+  const [investments, setInvestments] = useState<DashboardInvestment[]>([]);
+  const [investmentsLoading, setInvestmentsLoading] = useState(false);
+  const [investmentsError, setInvestmentsError] = useState<string | null>(null);
+
   const { data, loading, error, refreshing, refresh } = useLedgerflowDashboard();
 
-  const filteredSales = (data?.sales ?? []).filter(isValidSaleRecord);
-  const filteredExpenses = (data?.expenses ?? []).filter(isValidExpenseRecord);
-  const summary = data ? buildFreshSummary(filteredSales, filteredExpenses) : null;
-  const currentLot = data?.currentLot && summary
-    ? mapCurrentLot(data.currentLot, filteredSales)
-    : null;
-  const sales = filteredSales.map(mapSale);
-  const expenses = filteredExpenses.map(mapExpense);
-  const partners = summary ? buildPartners(filteredSales, summary) : [];
-  const activities = buildActivities(filteredSales, filteredExpenses);
+  useEffect(() => {
+    if (data?.lots?.length) {
+      setLots(data.lots);
+      setLotsLoading(false);
+    }
+  }, [data?.lots]);
 
-  const openAdd = (type: AddType) => setAddType(type);
-
-  const handleSubmit = async (
-    type: Exclude<AddType, null>,
-    values: AddSheetPayload
-  ) => {
-    if (!data?.currentLot?.id) {
-      toast.error('No current lot is available');
+  useEffect(() => {
+    if (data?.lots?.length) {
       return;
     }
 
+    let cancelled = false;
+
+    const loadLots = async () => {
+      try {
+        setLotsLoading(true);
+        setLotsError(null);
+        const response = await getLots();
+        if (!cancelled) {
+          setLots(response.data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLotsError(getApiErrorMessage(err));
+        }
+      } finally {
+        if (!cancelled) {
+          setLotsLoading(false);
+        }
+      }
+    };
+
+    loadLots();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.lots]);
+
+  useEffect(() => {
+    const lotId = data?.currentLot?.id;
+
+    if (!lotId) {
+      setInvestments([]);
+      setInvestmentsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadInvestments = async () => {
+      try {
+        setInvestmentsLoading(true);
+        setInvestmentsError(null);
+        const response = await getInvestments(lotId);
+        if (!cancelled) {
+          setInvestments(response.data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setInvestments([]);
+          setInvestmentsError(getApiErrorMessage(err));
+        }
+      } finally {
+        if (!cancelled) {
+          setInvestmentsLoading(false);
+        }
+      }
+    };
+
+    loadInvestments();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.currentLot?.id]);
+
+  const currentLot = useMemo(
+    () => (data?.currentLot && data?.summary ? mapCurrentLot(data.currentLot, data.summary) : null),
+    [data?.currentLot, data?.summary]
+  );
+
+  const sales = useMemo(() => (data?.sales ?? []).map(mapSale), [data?.sales]);
+  const expenses = useMemo(() => (data?.expenses ?? []).map(mapExpense), [data?.expenses]);
+  const investmentItems = useMemo(() => investments.map(mapInvestment), [investments]);
+  const partners = useMemo(
+    () =>
+      data?.summary
+        ? buildPartners(data.sales ?? [], data.expenses ?? [], investments, data.summary)
+        : [],
+    [data?.sales, data?.expenses, investments, data?.summary]
+  );
+  const activities = useMemo(
+    () => buildActivities(data?.sales ?? [], data?.expenses ?? [], investments),
+    [data?.sales, data?.expenses, investments]
+  );
+  const historyLots = useMemo(() => lots.map(mapLotHistory), [lots]);
+
+  const refreshDashboard = async () => {
+    const dashboard = await refresh(true);
+    if (dashboard?.lots?.length) {
+      setLots(dashboard.lots);
+    } else if (dashboard?.currentLot) {
+      setLots((previous) => syncCurrentLot(previous, dashboard.currentLot, dashboard.summary));
+    }
+    return dashboard;
+  };
+
+  const refreshLotHistory = async () => {
+    try {
+      setLotsLoading(true);
+      setLotsError(null);
+      const response = await getLots();
+      setLots(response.data);
+    } catch (err) {
+      setLotsError(getApiErrorMessage(err));
+    } finally {
+      setLotsLoading(false);
+    }
+  };
+
+  const openAdd = (type: AddType) => setAddType(type);
+
+  const handleSubmit = async (type: Exclude<AddType, null>, values: AddSheetPayload) => {
     try {
       setMutationPending(true);
+
+      if (type === 'lot') {
+        await createLot({
+          lot_name: values.lotName || 'New Lot',
+          total_investment: Number(values.investment || 0),
+          purchased_kg: Number(values.purchasedStock || 0),
+          selling_price: Number(values.sellingPrice || 0),
+        });
+        await refreshDashboard();
+        await refreshLotHistory();
+        setInvestments([]);
+        setAddType(null);
+        toast.success('New lot created');
+        return;
+      }
+
+      if (!data?.currentLot?.id) {
+        toast.error('No running lot found');
+        return;
+      }
 
       if (type === 'sale') {
         const quantity = Number(values.quantity || 0);
@@ -98,7 +234,7 @@ export default function Home() {
           lot_id: data.currentLot.id,
         });
 
-        await refresh(true);
+        await refreshDashboard();
         setAddType(null);
         toast.success('Sale Added');
         return;
@@ -121,15 +257,37 @@ export default function Home() {
           lot_id: data.currentLot.id,
         });
 
-        await refresh(true);
+        await refreshDashboard();
         setAddType(null);
         toast.success('Expense Added');
         return;
       }
 
-      toast.error('Failed to Save', {
-        description: 'Investment API is not available on the current backend.',
-      });
+      if (type === 'investment') {
+        const amount = Number(values.amount || 0);
+
+        if (!values.partner || amount <= 0) {
+          toast.error('Failed to Save', {
+            description: 'Partner and amount are required.',
+          });
+          return;
+        }
+
+        const result = await createInvestment({
+          partner: values.partner,
+          amount,
+          lot_id: data.currentLot.id,
+        });
+
+        setInvestments((previous) => {
+          const payload = Array.isArray(result.data) ? result.data : [result.data];
+          return [...payload, ...previous];
+        });
+
+        await refreshDashboard();
+        setAddType(null);
+        toast.success('Investment Added');
+      }
     } catch (err) {
       toast.error('Failed to Save', {
         description: getApiErrorMessage(err),
@@ -145,21 +303,22 @@ export default function Home() {
 
       if (kind === 'sale') {
         await deleteSale(id);
-        await refresh(true);
+        await refreshDashboard();
         toast.success('Deleted Successfully');
         return;
       }
 
       if (kind === 'expense') {
         await deleteExpense(id);
-        await refresh(true);
+        await refreshDashboard();
         toast.success('Deleted Successfully');
         return;
       }
 
-      toast.error('Failed to Delete', {
-        description: 'Investment delete API is not available on the current backend.',
-      });
+      await deleteInvestment(id);
+      setInvestments((previous) => previous.filter((investment) => investment.id !== id));
+      await refreshDashboard();
+      toast.success('Deleted Successfully');
     } catch (err) {
       toast.error('Failed to Delete', {
         description: getApiErrorMessage(err),
@@ -182,73 +341,81 @@ export default function Home() {
           <LoadingState />
         ) : error ? (
           <ErrorState message={error} onRetry={() => refresh().catch(() => undefined)} />
-        ) : !data || !currentLot || !summary ? (
+        ) : !data || !currentLot || !data.summary ? (
           <EmptyState />
         ) : (
           <AnimatePresence mode="wait">
             {view === 'dashboard' && (
               <motion.div key="dashboard" {...pageTransition} className="space-y-8 pt-6">
-                <HeroSummary summary={summary} refreshing={refreshing} />
+                <HeroSummary summary={data.summary} refreshing={refreshing} />
                 <QuickActions
                   onAddSale={() => openAdd('sale')}
                   onAddExpense={() => openAdd('expense')}
                   onAddInvestment={() => openAdd('investment')}
-                  onCloseLot={() => {}}
+                  onAddLot={() => openAdd('lot')}
                 />
-                <SectionHeader title="Summary" subtitle="Live lot performance from the backend" />
+                <SectionHeader title="Summary" subtitle="Live running-lot performance from the backend" />
                 <SummaryMetrics
-                  summary={summary}
+                  summary={data.summary}
                   purchasedStock={currentLot.purchasedStock}
                   remainingStock={currentLot.remainingStock}
                 />
-                <SectionHeader title="Partners" subtitle="Activity and share visibility by seller" />
+                <SectionHeader title="Partners" subtitle="Investment, sales, expenses and share by partner" />
                 <PartnerCards partners={partners} />
-                <SectionHeader title="Current Lot" subtitle="Inventory and progress in real time" />
+                <SectionHeader title="Current Lot" subtitle="Inventory and financial snapshot for the running lot" />
                 <CurrentLot lot={currentLot} />
-                <SectionHeader title="Profit Breakdown" subtitle="Revenue, investment and expenses" />
-                <ProfitSection summary={summary} />
-                <SectionHeader title="Recent Activity" subtitle="Updates based on live records" />
+                <SectionHeader title="Profit Breakdown" subtitle="Revenue - investment - expenses" />
+                <ProfitSection summary={data.summary} />
+                <SectionHeader title="Recent Activity" subtitle="Latest sales, expenses and investments" />
                 <ActivityTimeline activities={activities} />
               </motion.div>
             )}
 
             {view === 'sales' && (
               <motion.div key="sales" {...pageTransition} className="space-y-5 pt-6">
-                <SectionHeader
-                  title="Sales"
-                  subtitle={`${sales.length} live sales in the current lot`}
-                />
+                <SectionHeader title="Sales" subtitle={`${sales.length} live sales in the current lot`} />
                 <SalesList
                   sales={sales}
-                  onDelete={(id) => handleDelete('sale', id)}
                   pendingDeleteId={deletePendingId}
+                  onDelete={(id) => handleDelete('sale', id)}
                 />
               </motion.div>
             )}
 
             {view === 'expenses' && (
               <motion.div key="expenses" {...pageTransition} className="space-y-5 pt-6">
-                <SectionHeader
-                  title="Expenses"
-                  subtitle={`${expenses.length} live expenses in the current lot`}
-                />
+                <SectionHeader title="Expenses" subtitle={`${expenses.length} live expenses in the current lot`} />
                 <ExpensesList
                   expenses={expenses}
-                  onDelete={(id) => handleDelete('expense', id)}
                   pendingDeleteId={deletePendingId}
+                  onDelete={(id) => handleDelete('expense', id)}
                 />
               </motion.div>
             )}
 
             {view === 'partners' && (
               <motion.div key="partners" {...pageTransition} className="space-y-5 pt-6">
-                <SectionHeader title="Partners" subtitle="Contribution and payout view" />
+                <SectionHeader title="Partners" subtitle="Partner performance for the running lot" />
                 <PartnerCards partners={partners} />
                 <SectionHeader
                   title="Investments"
-                  subtitle="Initial lot investment is preserved while activity starts from zero"
+                  subtitle={investmentsError ? investmentsError : investmentsLoading ? 'Loading investments...' : 'Live investment records'}
                 />
-                <InvestmentsList investments={[]} />
+                <InvestmentsList
+                  investments={investmentItems}
+                  pendingDeleteId={deletePendingId}
+                  onDelete={(id) => handleDelete('investment', id)}
+                />
+              </motion.div>
+            )}
+
+            {view === 'history' && (
+              <motion.div key="history" {...pageTransition} className="space-y-5 pt-6">
+                <SectionHeader
+                  title="Lot History"
+                  subtitle={lotsError ? lotsError : lotsLoading ? 'Loading lot history...' : 'View running and previous lots'}
+                />
+                <LotHistory lots={historyLots} />
               </motion.div>
             )}
 
@@ -266,6 +433,7 @@ export default function Home() {
         onAddSale={() => openAdd('sale')}
         onAddExpense={() => openAdd('expense')}
         onAddInvestment={() => openAdd('investment')}
+        onAddLot={() => openAdd('lot')}
       />
       <BottomNav active={view} onChange={setView} />
       <AddSheet
@@ -290,13 +458,11 @@ function LoadingState() {
           ))}
         </div>
       </div>
-
       <div className="grid grid-cols-2 gap-3">
         {[0, 1, 2, 3, 4, 5].map((key) => (
           <div key={key} className="h-32 animate-pulse rounded-2xl border border-border/60 bg-card/80 shadow-card" />
         ))}
       </div>
-
       <div className="h-72 animate-pulse rounded-[2rem] border border-border/60 bg-card/80 shadow-card" />
     </div>
   );
@@ -304,11 +470,7 @@ function LoadingState() {
 
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="pt-6"
-    >
+    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="pt-6">
       <div className="rounded-[2rem] border border-destructive/20 bg-card/95 p-6 shadow-premium">
         <div className="flex items-start gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/12 text-destructive">
@@ -335,21 +497,15 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
 
 function EmptyState() {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="pt-6"
-    >
+    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="pt-6">
       <div className="rounded-[2rem] border border-border/60 bg-card/95 p-6 shadow-premium">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-info/10 text-info">
           <DatabaseZap className="h-5 w-5" />
         </div>
-        <h2 className="mt-4 font-display text-xl font-bold text-foreground">
-          No current lot found
-        </h2>
+        <h2 className="mt-4 font-display text-xl font-bold text-foreground">No running lot found</h2>
         <p className="mt-2 text-sm leading-6 text-foreground/72">
-          The backend responded, but there is no running lot in the database yet.
-          Create or mark a lot as running to see live revenue, expenses and profit here.
+          The live backend is reachable, but there is no running lot yet. Create a new lot to
+          start tracking inventory, revenue and expenses.
         </p>
       </div>
     </motion.div>
@@ -384,17 +540,18 @@ function SettingsPanel() {
   );
 }
 
-function mapCurrentLot(lot: DashboardLot, sales: DashboardSale[]): CurrentLotView {
-  const purchasedStock = Number(lot.purchased_kg ?? 0);
-  const soldStock = sales.reduce((total, sale) => total + Number(sale.quantity ?? 0), 0);
-
+function mapCurrentLot(lot: DashboardLot, summary: DashboardSummary): CurrentLotView {
   return {
-    name: lot.lot_name || 'New Chocolate Lot',
+    name: lot.lot_name,
     purchaseDate: formatDisplayDate(lot.created_at),
-    purchasedStock,
-    soldStock,
-    remainingStock: Math.max(purchasedStock - soldStock, 0),
-    status: 'active',
+    investment: Number(summary.investment ?? lot.total_investment ?? 0),
+    purchasedStock: Number(lot.purchased_kg ?? 0),
+    soldStock: Number(lot.sold_kg ?? 0),
+    remainingStock: Number(lot.remaining_kg ?? 0),
+    revenue: Number(summary.revenue ?? lot.revenue ?? 0),
+    expenses: Number(summary.expenses ?? lot.total_expenses ?? 0),
+    profit: Number(summary.profit ?? lot.profit ?? 0),
+    status: lot.status === 'Running' ? 'active' : lot.status === 'Closing' ? 'closing' : 'closed',
   };
 }
 
@@ -412,7 +569,6 @@ function mapSale(sale: DashboardSale): SaleItem {
 
 function mapExpense(expense: DashboardExpense): ExpenseItem {
   const details = parseExpenseNotes(expense.notes);
-
   return {
     id: expense.id,
     name: expense.expense_name,
@@ -425,37 +581,84 @@ function mapExpense(expense: DashboardExpense): ExpenseItem {
   };
 }
 
-function buildPartners(sales: DashboardSale[], summary: { partnerShare: number }): PartnerCardItem[] {
-  const partnerMap = new Map<string, PartnerCardItem>(
-    PARTNERS.map((partner, index) => [
+function mapInvestment(investment: DashboardInvestment): InvestmentItem {
+  return {
+    id: investment.id,
+    partner: investment.partner,
+    amount: Number(investment.amount ?? 0),
+    date: formatDisplayDate(investment.investment_date ?? investment.created_at),
+  };
+}
+
+function mapLotHistory(lot: LotRecord): LotHistoryItem {
+  return {
+    id: lot.id,
+    name: lot.lot_name,
+    date: formatDisplayDate(lot.created_at),
+    status: lot.status,
+    investment: Number(lot.total_investment ?? 0),
+    purchasedStock: Number(lot.purchased_kg ?? 0),
+    soldStock: Number(lot.sold_kg ?? 0),
+    remainingStock: Number(lot.remaining_kg ?? 0),
+    revenue: Number(lot.revenue ?? 0),
+    expenses: Number(lot.total_expenses ?? 0),
+    profit: Number(lot.profit ?? 0),
+  };
+}
+
+function buildPartners(
+  sales: DashboardSale[],
+  expenses: DashboardExpense[],
+  investments: DashboardInvestment[],
+  summary: DashboardSummary
+): PartnerCardItem[] {
+  const partnerMap = new Map(
+    PARTNERS.map((partner) => [
       partner.name,
       {
-        id: `${partner.initials}-${index}`,
+        id: partner.initials,
         name: partner.name,
         initials: partner.initials,
         color: partner.color,
         investment: 0,
         sales: 0,
         expenses: 0,
-        profitShare: Math.round(summary.partnerShare ?? 0),
-        receivable: 0,
+        profitShare: Number(summary.partnerShare ?? 0),
+        receivable: Number(summary.partnerShare ?? 0),
       },
     ])
   );
 
   sales.forEach((sale) => {
-    const current = partnerMap.get(sale.seller);
-    const amount = Number(sale.amount ?? 0);
-
-    if (!current) return;
-    current.sales += amount;
-    current.receivable = current.sales + current.profitShare;
+    const entry = partnerMap.get(sale.seller);
+    if (!entry) return;
+    entry.sales += Number(sale.amount ?? 0);
   });
 
-  return Array.from(partnerMap.values());
+  expenses.forEach((expense) => {
+    const details = parseExpenseNotes(expense.notes);
+    const entry = partnerMap.get(details.paidBy);
+    if (!entry) return;
+    entry.expenses += Number(expense.amount ?? 0);
+  });
+
+  investments.forEach((investment) => {
+    const entry = partnerMap.get(investment.partner);
+    if (!entry) return;
+    entry.investment += Number(investment.amount ?? 0);
+  });
+
+  return Array.from(partnerMap.values()).map((entry) => ({
+    ...entry,
+    receivable: entry.investment + entry.sales + entry.profitShare - entry.expenses,
+  }));
 }
 
-function buildActivities(sales: DashboardSale[], expenses: DashboardExpense[]): ActivityItem[] {
+function buildActivities(
+  sales: DashboardSale[],
+  expenses: DashboardExpense[],
+  investments: DashboardInvestment[]
+): ActivityItem[] {
   return [
     ...sales.map((sale) => ({
       id: `sale-${sale.id}`,
@@ -468,7 +671,6 @@ function buildActivities(sales: DashboardSale[], expenses: DashboardExpense[]): 
     })),
     ...expenses.map((expense) => {
       const details = parseExpenseNotes(expense.notes);
-
       return {
         id: `expense-${expense.id}`,
         partner: details.paidBy,
@@ -479,10 +681,40 @@ function buildActivities(sales: DashboardSale[], expenses: DashboardExpense[]): 
         sortTime: toTimestamp(expense.expense_date ?? expense.created_at),
       };
     }),
+    ...investments.map((investment) => ({
+      id: `investment-${investment.id}`,
+      partner: investment.partner,
+      action: 'invested',
+      detail: `₹${Number(investment.amount ?? 0).toLocaleString('en-IN')}`,
+      time: formatRelativeDate(investment.investment_date ?? investment.created_at),
+      type: 'investment' as const,
+      sortTime: toTimestamp(investment.investment_date ?? investment.created_at),
+    })),
   ]
     .sort((a, b) => b.sortTime - a.sortTime)
-    .slice(0, 8)
+    .slice(0, 10)
     .map(({ sortTime: _sortTime, ...activity }) => activity);
+}
+
+function syncCurrentLot(
+  previousLots: LotRecord[],
+  currentLot: DashboardLot,
+  summary: DashboardSummary
+) {
+  const nextCurrent = {
+    ...currentLot,
+    revenue: summary.revenue,
+    total_expenses: summary.expenses,
+    profit: summary.profit,
+    partnerShare: summary.partnerShare,
+  };
+
+  const exists = previousLots.some((lot) => lot.id === currentLot.id);
+  if (!exists) {
+    return [nextCurrent, ...previousLots];
+  }
+
+  return previousLots.map((lot) => (lot.id === currentLot.id ? { ...lot, ...nextCurrent } : lot));
 }
 
 function serializeExpenseNotes(values: AddSheetPayload) {
@@ -491,40 +723,6 @@ function serializeExpenseNotes(values: AddSheetPayload) {
     paidBy: values.paidBy || 'Unknown',
     category: values.category || 'Expense',
   });
-}
-
-function buildFreshSummary(
-  sales: DashboardSale[],
-  expenses: DashboardExpense[]
-): DashboardSummary {
-  const revenue = sales.reduce((total, sale) => total + Number(sale.amount ?? 0), 0);
-  const totalExpenses = expenses.reduce((total, expense) => total + Number(expense.amount ?? 0), 0);
-  const profit = revenue - totalExpenses;
-
-  return {
-    investment: INITIAL_INVESTMENT,
-    revenue,
-    expenses: totalExpenses,
-    profit,
-    partnerShare: profit / PARTNERS.length,
-  };
-}
-
-function isValidSaleRecord(sale: DashboardSale) {
-  return VALID_PARTNER_NAMES.has(sale.seller);
-}
-
-function isValidExpenseRecord(expense: DashboardExpense) {
-  if (!expense.notes) {
-    return false;
-  }
-
-  try {
-    const parsed = JSON.parse(expense.notes) as { paidBy?: string; category?: string };
-    return Boolean(parsed.paidBy && VALID_PARTNER_NAMES.has(parsed.paidBy));
-  } catch {
-    return false;
-  }
 }
 
 function parseExpenseNotes(raw?: string | null) {

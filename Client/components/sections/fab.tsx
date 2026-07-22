@@ -2,15 +2,16 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, ShoppingBag, Receipt, Wallet, X } from 'lucide-react';
+import { PackagePlus, Plus, ShoppingBag, Receipt, Wallet, X } from 'lucide-react';
 
 type Props = {
   onAddSale: () => void;
   onAddExpense: () => void;
   onAddInvestment: () => void;
+  onAddLot: () => void;
 };
 
-export function Fab({ onAddSale, onAddExpense, onAddInvestment }: Props) {
+export function Fab({ onAddSale, onAddExpense, onAddInvestment, onAddLot }: Props) {
   const [open, setOpen] = useState(false);
 
   const options = [
@@ -34,6 +35,13 @@ export function Fab({ onAddSale, onAddExpense, onAddInvestment }: Props) {
       tint: 'text-info',
       bg: 'bg-info/10',
       onClick: onAddInvestment,
+    },
+    {
+      label: 'New Lot',
+      icon: PackagePlus,
+      tint: 'text-primary',
+      bg: 'bg-primary/10',
+      onClick: onAddLot,
     },
   ];
 

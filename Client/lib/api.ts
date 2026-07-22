@@ -1,9 +1,11 @@
-import axios from "axios";
+import axios from 'axios';
 
-const API_BASE_URL = "http://localhost:8000";
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ??
+  'https://ledgerflow-r1id.onrender.com/api/v1';
 
 const api = axios.create({
-  baseURL: `${API_BASE_URL}/api/v1`,
+  baseURL: API_BASE_URL,
 });
 
 export type DashboardLot = {
@@ -14,6 +16,10 @@ export type DashboardLot = {
   sold_kg: number | string;
   remaining_kg: number | string;
   selling_price?: number | string | null;
+  revenue?: number | string;
+  total_expenses?: number | string;
+  profit?: number | string;
+  partnerShare?: number | string;
   status: string;
   created_at?: string;
 };
@@ -40,6 +46,15 @@ export type DashboardExpense = {
   created_at?: string;
 };
 
+export type DashboardInvestment = {
+  id: string;
+  partner: string;
+  amount: number | string;
+  lot_id: string;
+  investment_date?: string | null;
+  created_at?: string;
+};
+
 export type DashboardSummary = {
   investment: number;
   revenue: number;
@@ -48,27 +63,37 @@ export type DashboardSummary = {
   partnerShare: number;
 };
 
+export type LotRecord = DashboardLot & {
+  revenue?: number | string;
+  total_expenses?: number | string;
+  profit?: number | string;
+  partnerShare?: number | string;
+};
+
 export type DashboardResponse = {
   success: boolean;
   currentLot: DashboardLot;
   sales: DashboardSale[];
   expenses: DashboardExpense[];
   summary: DashboardSummary;
+  lots?: LotRecord[];
 };
 
-export type SalesResponse = {
+export type CollectionResponse<T> = {
   success: boolean;
-  data: DashboardSale[];
-};
-
-export type ExpensesResponse = {
-  success: boolean;
-  data: DashboardExpense[];
+  data: T[];
+  error?: string;
 };
 
 export type CurrentLotResponse = {
   success: boolean;
   data: DashboardLot;
+};
+
+export type MutationResponse<T> = {
+  success: boolean;
+  data: T[] | T;
+  error?: string;
 };
 
 export type CreateSalePayload = {
@@ -86,29 +111,36 @@ export type CreateExpensePayload = {
   lot_id: string;
 };
 
-export type MutationResponse<T> = {
-  success: boolean;
-  data: T[];
-  error?: string;
+export type CreateInvestmentPayload = {
+  partner: string;
+  amount: number;
+  lot_id: string;
+};
+
+export type CreateLotPayload = {
+  lot_name: string;
+  total_investment: number;
+  purchased_kg: number;
+  selling_price: number;
 };
 
 export const getDashboard = async () => {
-  const { data } = await api.get<DashboardResponse>("/dashboard");
+  const { data } = await api.get<DashboardResponse>('/dashboard');
   return data;
 };
 
-export const getSales = async () => {
-  const { data } = await api.get<SalesResponse>("/sales");
-  return data;
-};
-
-export const getExpenses = async () => {
-  const { data } = await api.get<ExpensesResponse>("/expenses");
+export const getLots = async () => {
+  const { data } = await api.get<CollectionResponse<LotRecord>>('/lots');
   return data;
 };
 
 export const getCurrentLot = async () => {
-  const { data } = await api.get<CurrentLotResponse>(`${API_BASE_URL}/api/lots/current`);
+  const { data } = await api.get<CurrentLotResponse>('/lots/current');
+  return data;
+};
+
+export const createLot = async (payload: CreateLotPayload) => {
+  const { data } = await api.post<MutationResponse<DashboardLot>>('/lots', payload);
   return data;
 };
 
@@ -117,18 +149,40 @@ export const createSale = async (payload: CreateSalePayload) => {
   return data;
 };
 
-export const createExpense = async (payload: CreateExpensePayload) => {
-  const { data } = await api.post<MutationResponse<DashboardExpense>>('/expenses', payload);
-  return data;
-};
-
 export const deleteSale = async (id: string) => {
   const { data } = await api.delete<MutationResponse<DashboardSale>>(`/sales/${id}`);
   return data;
 };
 
+export const createExpense = async (payload: CreateExpensePayload) => {
+  const { data } = await api.post<MutationResponse<DashboardExpense>>('/expenses', payload);
+  return data;
+};
+
 export const deleteExpense = async (id: string) => {
   const { data } = await api.delete<MutationResponse<DashboardExpense>>(`/expenses/${id}`);
+  return data;
+};
+
+export const getInvestments = async (lotId?: string) => {
+  const { data } = await api.get<CollectionResponse<DashboardInvestment>>('/investments', {
+    params: lotId ? { lot_id: lotId } : undefined,
+  });
+  return data;
+};
+
+export const createInvestment = async (payload: CreateInvestmentPayload) => {
+  const { data } = await api.post<MutationResponse<DashboardInvestment>>(
+    '/investments',
+    payload
+  );
+  return data;
+};
+
+export const deleteInvestment = async (id: string) => {
+  const { data } = await api.delete<MutationResponse<DashboardInvestment>>(
+    `/investments/${id}`
+  );
   return data;
 };
 

@@ -1,20 +1,20 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Plus, Receipt, Wallet, Lock } from 'lucide-react';
+import { PackagePlus, Plus, Receipt, Wallet } from 'lucide-react';
 
 type Props = {
   onAddSale: () => void;
   onAddExpense: () => void;
   onAddInvestment: () => void;
-  onCloseLot: () => void;
+  onAddLot: () => void;
 };
 
 export function QuickActions({
   onAddSale,
   onAddExpense,
   onAddInvestment,
-  onCloseLot,
+  onAddLot,
 }: Props) {
   const actions = [
     {
@@ -36,9 +36,9 @@ export function QuickActions({
       className: 'border border-white/8 bg-card/95 text-foreground shadow-card',
     },
     {
-      label: 'Close Lot',
-      icon: Lock,
-      onClick: onCloseLot,
+      label: 'New Lot',
+      icon: PackagePlus,
+      onClick: onAddLot,
       className: 'border border-white/8 bg-card/95 text-foreground shadow-card',
     },
   ];

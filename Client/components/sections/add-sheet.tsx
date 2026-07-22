@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, X, ShoppingBag, Receipt, Wallet } from 'lucide-react';
+import { Loader2, Package, Receipt, ShoppingBag, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-export type AddType = 'sale' | 'expense' | 'investment' | null;
+export type AddType = 'sale' | 'expense' | 'investment' | 'lot' | null;
 
 export type AddSheetPayload = {
   seller?: string;
@@ -26,6 +26,10 @@ export type AddSheetPayload = {
   paidBy?: string;
   category?: string;
   partner?: string;
+  lotName?: string;
+  investment?: string;
+  purchasedStock?: string;
+  sellingPrice?: string;
 };
 
 type Props = {
@@ -37,6 +41,21 @@ type Props = {
 
 const partnerOptions = ['Abhay Chauhan', 'Payal Tiwari', 'Utkarsh Bhardwaj'];
 const expenseCategories = ['Raw Material', 'Packaging', 'Logistics', 'Marketing', 'Utilities'];
+
+const initialForm: AddSheetPayload = {
+  seller: partnerOptions[0],
+  quantity: '',
+  amount: '',
+  notes: '',
+  expenseName: '',
+  paidBy: partnerOptions[0],
+  category: expenseCategories[0],
+  partner: partnerOptions[0],
+  lotName: '',
+  investment: '40000',
+  purchasedStock: '56',
+  sellingPrice: '',
+};
 
 const config = {
   sale: {
@@ -57,18 +76,13 @@ const config = {
     tint: 'text-info',
     bg: 'bg-info/10',
   },
+  lot: {
+    title: 'Create New Lot',
+    icon: Package,
+    tint: 'text-primary',
+    bg: 'bg-primary/12',
+  },
 } as const;
-
-const initialForm: AddSheetPayload = {
-  seller: partnerOptions[0],
-  quantity: '',
-  amount: '',
-  notes: '',
-  expenseName: '',
-  paidBy: partnerOptions[0],
-  category: expenseCategories[0],
-  partner: partnerOptions[0],
-};
 
 export function AddSheet({ type, pending = false, onClose, onSubmit }: Props) {
   const [values, setValues] = useState<AddSheetPayload>(initialForm);
@@ -140,7 +154,13 @@ function SheetContent({
     onChange({ ...values, [key]: value });
   };
 
-  const disabled = pending || (type === 'sale' && (!values.quantity || !values.amount));
+  const disabled =
+    pending ||
+    (type === 'sale' && (!values.quantity || !values.amount)) ||
+    (type === 'expense' && (!values.expenseName || !values.amount)) ||
+    (type === 'investment' && !values.amount) ||
+    (type === 'lot' &&
+      (!values.lotName || !values.investment || !values.purchasedStock || !values.sellingPrice));
 
   return (
     <div>
@@ -152,12 +172,10 @@ function SheetContent({
             <Icon className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="font-display text-lg font-bold text-foreground">
-              {c.title}
-            </h3>
+            <h3 className="font-display text-lg font-bold text-foreground">{c.title}</h3>
             <p className="text-xs font-medium text-muted-foreground">
-              {type === 'investment'
-                ? 'Investment API is not available yet on the backend.'
+              {type === 'lot'
+                ? 'Previous running lot will be closed automatically.'
                 : 'Saved instantly and synced to the live dashboard.'}
             </p>
           </div>
@@ -245,28 +263,70 @@ function SheetContent({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
-          {type === 'sale' && (
-            <Field label="Quantity (kg)">
+        {type === 'lot' && (
+          <>
+            <Field label="Lot Name">
               <Input
-                type="number"
-                value={values.quantity}
-                onChange={(event) => setField('quantity', event.target.value)}
-                placeholder="12"
+                value={values.lotName}
+                onChange={(event) => setField('lotName', event.target.value)}
+                placeholder="e.g. Lot 02 - July Batch"
                 disabled={pending}
               />
             </Field>
-          )}
-          <Field label="Amount (₹)" className={type === 'sale' ? 'col-span-1' : 'col-span-2'}>
-            <Input
-              type="number"
-              value={values.amount}
-              onChange={(event) => setField('amount', event.target.value)}
-              placeholder="19,200"
-              disabled={pending}
-            />
-          </Field>
-        </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Investment (₹)">
+                <Input
+                  type="number"
+                  value={values.investment}
+                  onChange={(event) => setField('investment', event.target.value)}
+                  disabled={pending}
+                />
+              </Field>
+              <Field label="Purchased Stock (KG)">
+                <Input
+                  type="number"
+                  value={values.purchasedStock}
+                  onChange={(event) => setField('purchasedStock', event.target.value)}
+                  disabled={pending}
+                />
+              </Field>
+            </div>
+            <Field label="Selling Price">
+              <Input
+                type="number"
+                value={values.sellingPrice}
+                onChange={(event) => setField('sellingPrice', event.target.value)}
+                placeholder="Rate per KG"
+                disabled={pending}
+              />
+            </Field>
+          </>
+        )}
+
+        {type !== 'lot' && (
+          <div className="grid grid-cols-2 gap-3">
+            {type === 'sale' && (
+              <Field label="Quantity (kg)">
+                <Input
+                  type="number"
+                  value={values.quantity}
+                  onChange={(event) => setField('quantity', event.target.value)}
+                  placeholder="12"
+                  disabled={pending}
+                />
+              </Field>
+            )}
+            <Field label="Amount (₹)" className={type === 'sale' ? 'col-span-1' : 'col-span-2'}>
+              <Input
+                type="number"
+                value={values.amount}
+                onChange={(event) => setField('amount', event.target.value)}
+                placeholder="19,200"
+                disabled={pending}
+              />
+            </Field>
+          </div>
+        )}
 
         {(type === 'sale' || type === 'expense') && (
           <Field label="Notes">
@@ -303,6 +363,8 @@ function SheetContent({
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Saving...
               </>
+            ) : type === 'lot' ? (
+              'Create Lot'
             ) : (
               'Save'
             )}
