@@ -1,0 +1,132 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 20 18% 7%;
+    --foreground: 32 28% 96%;
+    --card: 24 12% 11%;
+    --card-foreground: 30 24% 96%;
+    --popover: 24 12% 11%;
+    --popover-foreground: 30 24% 96%;
+    --primary: 25 95% 53%;
+    --primary-foreground: 24 15% 5%;
+    --secondary: 24 10% 16%;
+    --secondary-foreground: 30 25% 96%;
+    --muted: 24 10% 16%;
+    --muted-foreground: 28 12% 70%;
+    --accent: 25 95% 53%;
+    --accent-foreground: 24 15% 5%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 30 25% 96%;
+    --success: 142 70% 45%;
+    --success-foreground: 30 25% 96%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 24 15% 5%;
+    --info: 199 89% 48%;
+    --info-foreground: 30 25% 96%;
+    --border: 24 10% 20%;
+    --input: 24 10% 19%;
+    --ring: 25 95% 53%;
+    --radius: 1.25rem;
+
+    --choco-50: 25 100% 97%;
+    --choco-100: 26 80% 89%;
+    --choco-200: 25 70% 78%;
+    --choco-300: 25 75% 66%;
+    --choco-400: 24 85% 56%;
+    --choco-500: 22 90% 48%;
+    --choco-600: 22 80% 40%;
+    --choco-700: 24 60% 30%;
+    --choco-800: 25 45% 20%;
+    --choco-900: 24 35% 12%;
+    --choco-950: 24 30% 7%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+@layer utilities {
+  .glass {
+    background: linear-gradient(
+      135deg,
+      hsl(24 12% 14% / 0.78),
+      hsl(24 10% 9% / 0.52)
+    );
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+  }
+  .glass-strong {
+    background: linear-gradient(
+      135deg,
+      hsl(24 14% 16% / 0.92),
+      hsl(24 10% 10% / 0.72)
+    );
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .gradient-choco {
+    background: linear-gradient(135deg, hsl(31 92% 58%), hsl(24 90% 48%));
+  }
+  .gradient-choco-soft {
+    background: linear-gradient(
+      135deg,
+      hsl(25 95% 53% / 0.15),
+      hsl(22 90% 42% / 0.05)
+    );
+  }
+  .shadow-glow {
+    box-shadow: 0 14px 40px -16px hsl(28 94% 55% / 0.42);
+  }
+  .shadow-premium {
+    box-shadow:
+      0 1px 2px hsl(0 0% 0% / 0.34),
+      0 16px 36px -12px hsl(0 0% 0% / 0.52);
+  }
+  .shadow-card {
+    box-shadow:
+      0 1px 1px hsl(0 0% 0% / 0.18),
+      0 12px 24px -10px hsl(0 0% 0% / 0.42);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-shimmer {
+  background-size: 200% 100%;
+  animation: shimmer 2.5s linear infinite;
+}

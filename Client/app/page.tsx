@@ -1,0 +1,582 @@
+'use client';
+
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { AlertCircle, DatabaseZap, RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
+import { Header } from '@/components/sections/header';
+import { HeroSummary } from '@/components/sections/hero-summary';
+import { QuickActions } from '@/components/sections/quick-actions';
+import { SummaryMetrics } from '@/components/sections/summary-metrics';
+import { PartnerCards, type PartnerCardItem } from '@/components/sections/partner-cards';
+import { CurrentLot, type CurrentLotView } from '@/components/sections/current-lot';
+import { SalesList, type SaleItem } from '@/components/sections/sales-list';
+import { ExpensesList, type ExpenseItem } from '@/components/sections/expenses-list';
+import { InvestmentsList } from '@/components/sections/investments-list';
+import { ProfitSection } from '@/components/sections/profit-section';
+import { ActivityTimeline, type ActivityItem } from '@/components/sections/activity-timeline';
+import { BottomNav, type View } from '@/components/sections/bottom-nav';
+import { Fab } from '@/components/sections/fab';
+import { AddSheet, type AddSheetPayload, type AddType } from '@/components/sections/add-sheet';
+import { SectionHeader } from '@/components/shared/section-header';
+import {
+  createExpense,
+  createSale,
+  deleteExpense,
+  deleteSale,
+  getApiErrorMessage,
+  type DashboardExpense,
+  type DashboardLot,
+  type DashboardSale,
+  type DashboardSummary,
+} from '@/lib/api';
+import { useLedgerflowDashboard } from '@/hooks/use-ledgerflow-dashboard';
+
+const pageTransition = {
+  initial: { opacity: 0, y: 12 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -8 },
+  transition: { duration: 0.3, ease: 'easeOut' as const },
+};
+
+const INITIAL_INVESTMENT = 40000;
+const PARTNERS = [
+  { name: 'Abhay Chauhan', initials: 'AC', color: 'from-orange-400 to-amber-500' },
+  { name: 'Payal Tiwari', initials: 'PT', color: 'from-amber-500 to-orange-600' },
+  { name: 'Utkarsh Bhardwaj', initials: 'UB', color: 'from-sky-500 to-cyan-500' },
+] as const;
+const VALID_PARTNER_NAMES = new Set<string>(PARTNERS.map((partner) => partner.name));
+
+export default function Home() {
+  const [view, setView] = useState<View>('dashboard');
+  const [addType, setAddType] = useState<AddType>(null);
+  const [mutationPending, setMutationPending] = useState(false);
+  const [deletePendingId, setDeletePendingId] = useState<string | null>(null);
+  const { data, loading, error, refreshing, refresh } = useLedgerflowDashboard();
+
+  const filteredSales = (data?.sales ?? []).filter(isValidSaleRecord);
+  const filteredExpenses = (data?.expenses ?? []).filter(isValidExpenseRecord);
+  const summary = data ? buildFreshSummary(filteredSales, filteredExpenses) : null;
+  const currentLot = data?.currentLot && summary
+    ? mapCurrentLot(data.currentLot, filteredSales)
+    : null;
+  const sales = filteredSales.map(mapSale);
+  const expenses = filteredExpenses.map(mapExpense);
+  const partners = summary ? buildPartners(filteredSales, summary) : [];
+  const activities = buildActivities(filteredSales, filteredExpenses);
+
+  const openAdd = (type: AddType) => setAddType(type);
+
+  const handleSubmit = async (
+    type: Exclude<AddType, null>,
+    values: AddSheetPayload
+  ) => {
+    if (!data?.currentLot?.id) {
+      toast.error('No current lot is available');
+      return;
+    }
+
+    try {
+      setMutationPending(true);
+
+      if (type === 'sale') {
+        const quantity = Number(values.quantity || 0);
+        const amount = Number(values.amount || 0);
+
+        if (!values.seller || quantity <= 0 || amount <= 0) {
+          toast.error('Failed to Save', {
+            description: 'Seller, quantity and amount are required.',
+          });
+          return;
+        }
+
+        await createSale({
+          seller: values.seller,
+          quantity,
+          rate: amount / quantity,
+          notes: values.notes?.trim(),
+          lot_id: data.currentLot.id,
+        });
+
+        await refresh(true);
+        setAddType(null);
+        toast.success('Sale Added');
+        return;
+      }
+
+      if (type === 'expense') {
+        const amount = Number(values.amount || 0);
+
+        if (!values.expenseName || amount <= 0) {
+          toast.error('Failed to Save', {
+            description: 'Expense name and amount are required.',
+          });
+          return;
+        }
+
+        await createExpense({
+          expense_name: values.expenseName,
+          amount,
+          notes: serializeExpenseNotes(values),
+          lot_id: data.currentLot.id,
+        });
+
+        await refresh(true);
+        setAddType(null);
+        toast.success('Expense Added');
+        return;
+      }
+
+      toast.error('Failed to Save', {
+        description: 'Investment API is not available on the current backend.',
+      });
+    } catch (err) {
+      toast.error('Failed to Save', {
+        description: getApiErrorMessage(err),
+      });
+    } finally {
+      setMutationPending(false);
+    }
+  };
+
+  const handleDelete = async (kind: 'sale' | 'expense' | 'investment', id: string) => {
+    try {
+      setDeletePendingId(id);
+
+      if (kind === 'sale') {
+        await deleteSale(id);
+        await refresh(true);
+        toast.success('Deleted Successfully');
+        return;
+      }
+
+      if (kind === 'expense') {
+        await deleteExpense(id);
+        await refresh(true);
+        toast.success('Deleted Successfully');
+        return;
+      }
+
+      toast.error('Failed to Delete', {
+        description: 'Investment delete API is not available on the current backend.',
+      });
+    } catch (err) {
+      toast.error('Failed to Delete', {
+        description: getApiErrorMessage(err),
+      });
+    } finally {
+      setDeletePendingId(null);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-background pb-40">
+      <Header
+        businessName="LedgerFlow"
+        lotName={currentLot?.name ?? 'No running lot'}
+        dateLabel={currentLot?.purchaseDate ?? 'Waiting for live backend'}
+      />
+
+      <div className="mx-auto max-w-md px-5">
+        {loading ? (
+          <LoadingState />
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => refresh().catch(() => undefined)} />
+        ) : !data || !currentLot || !summary ? (
+          <EmptyState />
+        ) : (
+          <AnimatePresence mode="wait">
+            {view === 'dashboard' && (
+              <motion.div key="dashboard" {...pageTransition} className="space-y-8 pt-6">
+                <HeroSummary summary={summary} refreshing={refreshing} />
+                <QuickActions
+                  onAddSale={() => openAdd('sale')}
+                  onAddExpense={() => openAdd('expense')}
+                  onAddInvestment={() => openAdd('investment')}
+                  onCloseLot={() => {}}
+                />
+                <SectionHeader title="Summary" subtitle="Live lot performance from the backend" />
+                <SummaryMetrics
+                  summary={summary}
+                  purchasedStock={currentLot.purchasedStock}
+                  remainingStock={currentLot.remainingStock}
+                />
+                <SectionHeader title="Partners" subtitle="Activity and share visibility by seller" />
+                <PartnerCards partners={partners} />
+                <SectionHeader title="Current Lot" subtitle="Inventory and progress in real time" />
+                <CurrentLot lot={currentLot} />
+                <SectionHeader title="Profit Breakdown" subtitle="Revenue, investment and expenses" />
+                <ProfitSection summary={summary} />
+                <SectionHeader title="Recent Activity" subtitle="Updates based on live records" />
+                <ActivityTimeline activities={activities} />
+              </motion.div>
+            )}
+
+            {view === 'sales' && (
+              <motion.div key="sales" {...pageTransition} className="space-y-5 pt-6">
+                <SectionHeader
+                  title="Sales"
+                  subtitle={`${sales.length} live sales in the current lot`}
+                />
+                <SalesList
+                  sales={sales}
+                  onDelete={(id) => handleDelete('sale', id)}
+                  pendingDeleteId={deletePendingId}
+                />
+              </motion.div>
+            )}
+
+            {view === 'expenses' && (
+              <motion.div key="expenses" {...pageTransition} className="space-y-5 pt-6">
+                <SectionHeader
+                  title="Expenses"
+                  subtitle={`${expenses.length} live expenses in the current lot`}
+                />
+                <ExpensesList
+                  expenses={expenses}
+                  onDelete={(id) => handleDelete('expense', id)}
+                  pendingDeleteId={deletePendingId}
+                />
+              </motion.div>
+            )}
+
+            {view === 'partners' && (
+              <motion.div key="partners" {...pageTransition} className="space-y-5 pt-6">
+                <SectionHeader title="Partners" subtitle="Contribution and payout view" />
+                <PartnerCards partners={partners} />
+                <SectionHeader
+                  title="Investments"
+                  subtitle="Initial lot investment is preserved while activity starts from zero"
+                />
+                <InvestmentsList investments={[]} />
+              </motion.div>
+            )}
+
+            {view === 'settings' && (
+              <motion.div key="settings" {...pageTransition} className="space-y-5 pt-6">
+                <SectionHeader title="Settings" subtitle="Business preferences" />
+                <SettingsPanel />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
+      </div>
+
+      <Fab
+        onAddSale={() => openAdd('sale')}
+        onAddExpense={() => openAdd('expense')}
+        onAddInvestment={() => openAdd('investment')}
+      />
+      <BottomNav active={view} onChange={setView} />
+      <AddSheet
+        type={addType}
+        pending={mutationPending}
+        onClose={() => setAddType(null)}
+        onSubmit={handleSubmit}
+      />
+    </main>
+  );
+}
+
+function LoadingState() {
+  return (
+    <div className="space-y-8 pt-6">
+      <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-card/90 p-6 shadow-premium">
+        <div className="h-5 w-36 animate-pulse rounded-full bg-white/10" />
+        <div className="mt-4 h-11 w-52 animate-pulse rounded-2xl bg-white/10" />
+        <div className="mt-6 grid grid-cols-3 gap-3">
+          {[0, 1, 2].map((key) => (
+            <div key={key} className="h-20 animate-pulse rounded-2xl bg-white/5" />
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        {[0, 1, 2, 3, 4, 5].map((key) => (
+          <div key={key} className="h-32 animate-pulse rounded-2xl border border-border/60 bg-card/80 shadow-card" />
+        ))}
+      </div>
+
+      <div className="h-72 animate-pulse rounded-[2rem] border border-border/60 bg-card/80 shadow-card" />
+    </div>
+  );
+}
+
+function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="pt-6"
+    >
+      <div className="rounded-[2rem] border border-destructive/20 bg-card/95 p-6 shadow-premium">
+        <div className="flex items-start gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/12 text-destructive">
+            <AlertCircle className="h-5 w-5" />
+          </div>
+          <div className="flex-1">
+            <p className="font-display text-lg font-bold text-foreground">
+              Couldn&apos;t load the live dashboard
+            </p>
+            <p className="mt-2 text-sm leading-6 text-foreground/72">{message}</p>
+            <button
+              onClick={onRetry}
+              className="mt-4 inline-flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-secondary/80"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Try again
+            </button>
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+function EmptyState() {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="pt-6"
+    >
+      <div className="rounded-[2rem] border border-border/60 bg-card/95 p-6 shadow-premium">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-info/10 text-info">
+          <DatabaseZap className="h-5 w-5" />
+        </div>
+        <h2 className="mt-4 font-display text-xl font-bold text-foreground">
+          No current lot found
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-foreground/72">
+          The backend responded, but there is no running lot in the database yet.
+          Create or mark a lot as running to see live revenue, expenses and profit here.
+        </p>
+      </div>
+    </motion.div>
+  );
+}
+
+function SettingsPanel() {
+  return (
+    <div className="space-y-3">
+      {[
+        { label: 'Business Profile', desc: 'Name, partners, lot settings' },
+        { label: 'Notifications', desc: 'Sale & expense alerts' },
+        { label: 'Export Data', desc: 'Download lot reports' },
+        { label: 'Currency', desc: 'INR (₹)' },
+        { label: 'About', desc: 'LedgerFlow v1.0' },
+      ].map((s, i) => (
+        <motion.div
+          key={s.label}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, delay: i * 0.05 }}
+          className="flex items-center justify-between rounded-2xl border border-border/60 bg-card/95 p-4 shadow-card"
+        >
+          <div>
+            <p className="text-sm font-semibold text-foreground">{s.label}</p>
+            <p className="mt-0.5 text-xs text-foreground/65">{s.desc}</p>
+          </div>
+          <span className="text-muted-foreground">›</span>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+function mapCurrentLot(lot: DashboardLot, sales: DashboardSale[]): CurrentLotView {
+  const purchasedStock = Number(lot.purchased_kg ?? 0);
+  const soldStock = sales.reduce((total, sale) => total + Number(sale.quantity ?? 0), 0);
+
+  return {
+    name: lot.lot_name || 'New Chocolate Lot',
+    purchaseDate: formatDisplayDate(lot.created_at),
+    purchasedStock,
+    soldStock,
+    remainingStock: Math.max(purchasedStock - soldStock, 0),
+    status: 'active',
+  };
+}
+
+function mapSale(sale: DashboardSale): SaleItem {
+  return {
+    id: sale.id,
+    seller: sale.seller,
+    sellerInitials: getInitials(sale.seller),
+    date: formatDisplayDate(sale.sale_date ?? sale.created_at),
+    quantity: Number(sale.quantity ?? 0),
+    amount: Number(sale.amount ?? 0),
+    notes: sale.notes?.trim() || 'No notes provided',
+  };
+}
+
+function mapExpense(expense: DashboardExpense): ExpenseItem {
+  const details = parseExpenseNotes(expense.notes);
+
+  return {
+    id: expense.id,
+    name: expense.expense_name,
+    amount: Number(expense.amount ?? 0),
+    paidBy: details.paidBy,
+    paidByInitials: getInitials(details.paidBy),
+    date: formatDisplayDate(expense.expense_date ?? expense.created_at),
+    category: details.category,
+    categoryIcon: 'Package',
+  };
+}
+
+function buildPartners(sales: DashboardSale[], summary: { partnerShare: number }): PartnerCardItem[] {
+  const partnerMap = new Map<string, PartnerCardItem>(
+    PARTNERS.map((partner, index) => [
+      partner.name,
+      {
+        id: `${partner.initials}-${index}`,
+        name: partner.name,
+        initials: partner.initials,
+        color: partner.color,
+        investment: 0,
+        sales: 0,
+        expenses: 0,
+        profitShare: Math.round(summary.partnerShare ?? 0),
+        receivable: 0,
+      },
+    ])
+  );
+
+  sales.forEach((sale) => {
+    const current = partnerMap.get(sale.seller);
+    const amount = Number(sale.amount ?? 0);
+
+    if (!current) return;
+    current.sales += amount;
+    current.receivable = current.sales + current.profitShare;
+  });
+
+  return Array.from(partnerMap.values());
+}
+
+function buildActivities(sales: DashboardSale[], expenses: DashboardExpense[]): ActivityItem[] {
+  return [
+    ...sales.map((sale) => ({
+      id: `sale-${sale.id}`,
+      partner: sale.seller,
+      action: 'sold',
+      detail: `${Number(sale.quantity ?? 0)} KG · ₹${Number(sale.amount ?? 0).toLocaleString('en-IN')}`,
+      time: formatRelativeDate(sale.sale_date ?? sale.created_at),
+      type: 'sale' as const,
+      sortTime: toTimestamp(sale.sale_date ?? sale.created_at),
+    })),
+    ...expenses.map((expense) => {
+      const details = parseExpenseNotes(expense.notes);
+
+      return {
+        id: `expense-${expense.id}`,
+        partner: details.paidBy,
+        action: 'added expense',
+        detail: `${details.category} · ₹${Number(expense.amount ?? 0).toLocaleString('en-IN')}`,
+        time: formatRelativeDate(expense.expense_date ?? expense.created_at),
+        type: 'expense' as const,
+        sortTime: toTimestamp(expense.expense_date ?? expense.created_at),
+      };
+    }),
+  ]
+    .sort((a, b) => b.sortTime - a.sortTime)
+    .slice(0, 8)
+    .map(({ sortTime: _sortTime, ...activity }) => activity);
+}
+
+function serializeExpenseNotes(values: AddSheetPayload) {
+  return JSON.stringify({
+    note: values.notes?.trim() || '',
+    paidBy: values.paidBy || 'Unknown',
+    category: values.category || 'Expense',
+  });
+}
+
+function buildFreshSummary(
+  sales: DashboardSale[],
+  expenses: DashboardExpense[]
+): DashboardSummary {
+  const revenue = sales.reduce((total, sale) => total + Number(sale.amount ?? 0), 0);
+  const totalExpenses = expenses.reduce((total, expense) => total + Number(expense.amount ?? 0), 0);
+  const profit = revenue - totalExpenses;
+
+  return {
+    investment: INITIAL_INVESTMENT,
+    revenue,
+    expenses: totalExpenses,
+    profit,
+    partnerShare: profit / PARTNERS.length,
+  };
+}
+
+function isValidSaleRecord(sale: DashboardSale) {
+  return VALID_PARTNER_NAMES.has(sale.seller);
+}
+
+function isValidExpenseRecord(expense: DashboardExpense) {
+  if (!expense.notes) {
+    return false;
+  }
+
+  try {
+    const parsed = JSON.parse(expense.notes) as { paidBy?: string; category?: string };
+    return Boolean(parsed.paidBy && VALID_PARTNER_NAMES.has(parsed.paidBy));
+  } catch {
+    return false;
+  }
+}
+
+function parseExpenseNotes(raw?: string | null) {
+  if (!raw) {
+    return { note: '', paidBy: 'Unknown', category: 'Expense' };
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as { note?: string; paidBy?: string; category?: string };
+    return {
+      note: parsed.note || '',
+      paidBy: parsed.paidBy || 'Unknown',
+      category: parsed.category || 'Expense',
+    };
+  } catch {
+    return { note: raw, paidBy: 'Unknown', category: 'Expense' };
+  }
+}
+
+function formatDisplayDate(value?: string | null) {
+  if (!value) return 'Date unavailable';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+  return date.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function formatRelativeDate(value?: string | null) {
+  const timestamp = toTimestamp(value);
+  if (!timestamp) return 'Recently';
+  const diffHours = Math.floor((Date.now() - timestamp) / (1000 * 60 * 60));
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffHours < 1) return 'Just now';
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays === 1) return 'Yesterday';
+  return `${diffDays} days ago`;
+}
+
+function toTimestamp(value?: string | null) {
+  if (!value) return 0;
+  const timestamp = new Date(value).getTime();
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function getInitials(name: string) {
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}

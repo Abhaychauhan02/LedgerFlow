@@ -1,0 +1,107 @@
+import { supabase } from "../config/supabase.js";
+
+export const addExpense = async (req, res) => {
+  try {
+    const { expense_name, amount, notes, lot_id } = req.body;
+
+    const { data, error } = await supabase
+      .from("expenses")
+      .insert([
+        {
+          expense_name,
+          amount: Number(amount),
+          notes,
+          lot_id,
+        },
+      ])
+      .select();
+
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        error: error.message,
+      });
+    }
+
+    res.json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+};
+
+export const getAllExpenses = async (req, res) => {
+  try {
+    const lotId = req.query.lot_id;
+    let query = supabase.from("expenses").select("*");
+
+    if (lotId) {
+      query = query.eq("lot_id", lotId);
+    }
+
+    const { data, error } = await query.order("expense_date", { ascending: false });
+
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        error: error.message,
+      });
+    }
+
+    res.json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+};
+
+export const deleteExpense = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const { data: expense, error: expenseError } = await supabase
+      .from("expenses")
+      .select("*")
+      .eq("id", id)
+      .single();
+
+    if (expenseError) {
+      return res.status(404).json({
+        success: false,
+        error: expenseError.message,
+      });
+    }
+
+    const { error: deleteError } = await supabase
+      .from("expenses")
+      .delete()
+      .eq("id", id);
+
+    if (deleteError) {
+      return res.status(400).json({
+        success: false,
+        error: deleteError.message,
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: [expense],
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+};
