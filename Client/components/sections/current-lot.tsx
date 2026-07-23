@@ -30,7 +30,7 @@ const statusMap = {
 
 export function CurrentLot({ lot }: Props) {
   const soldPct = lot.purchasedStock > 0 ? (lot.soldStock / lot.purchasedStock) * 100 : 0;
-  const status = statusMap[lot.status];
+  const status = statusMap[lot.status] ?? statusMap.closed;
 
   return (
     <motion.div

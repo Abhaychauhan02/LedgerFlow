@@ -1,23 +1,54 @@
 import { supabase } from "../config/supabase.js";
 import { refreshLotAggregates } from "../utils/lotMetrics.js";
+import { getErrorStatus, parsePositiveNumber, requireText, ValidationError } from "../utils/validation.js";
+
+async function getAvailableStock(lotId, excludedSaleId = null) {
+  const [{ data: lot, error: lotError }, { data: sales, error: salesError }] =
+    await Promise.all([
+      supabase.from("lots").select("*").eq("id", lotId).single(),
+      supabase.from("sales").select("id, quantity").eq("lot_id", lotId),
+    ]);
+
+  if (lotError || salesError) {
+    throw new Error(lotError?.message || salesError?.message);
+  }
+
+  const soldKg = (sales ?? [])
+    .filter((sale) => String(sale.id) !== String(excludedSaleId ?? ""))
+    .reduce((total, sale) => total + Number(sale.quantity ?? 0), 0);
+
+  return Math.max(Number(lot.purchased_kg ?? 0) - soldKg, 0);
+}
+
+async function validateSaleStock(lotId, quantity, excludedSaleId = null) {
+  const availableStock = await getAvailableStock(lotId, excludedSaleId);
+
+  if (quantity > availableStock) {
+    throw new ValidationError("Sale quantity cannot exceed available stock.");
+  }
+}
 
 export const addSale = async (req, res) => {
   try {
     const { seller, quantity, rate, notes, lot_id } = req.body;
-    const saleQuantity = Number(quantity);
-    const saleRate = Number(rate);
+    const saleQuantity = parsePositiveNumber(quantity, "Sale quantity");
+    const saleRate = parsePositiveNumber(rate, "Sale rate");
+    const lotId = requireText(lot_id, "Lot");
+    const saleSeller = requireText(seller, "Seller");
     const amount = saleQuantity * saleRate;
+
+    await validateSaleStock(lotId, saleQuantity);
 
     const { data, error } = await supabase
       .from("sales")
       .insert([
         {
-          seller,
+          seller: saleSeller,
           quantity: saleQuantity,
           rate: saleRate,
           amount,
           notes,
-          lot_id,
+          lot_id: lotId,
         },
       ])
       .select();
@@ -29,14 +60,14 @@ export const addSale = async (req, res) => {
       });
     }
 
-    await refreshLotAggregates(supabase, lot_id);
+    await refreshLotAggregates(supabase, lotId);
 
     res.json({
       success: true,
       data,
     });
   } catch (err) {
-    res.status(500).json({
+    res.status(getErrorStatus(err)).json({
       success: false,
       error: err.message,
     });
@@ -66,7 +97,7 @@ export const getAllSales = async (req, res) => {
       data,
     });
   } catch (err) {
-    res.status(500).json({
+    res.status(getErrorStatus(err)).json({
       success: false,
       error: err.message,
     });
@@ -91,14 +122,16 @@ export const updateSale = async (req, res) => {
       });
     }
 
-    const nextQuantity = Number(quantity ?? existingSale.quantity);
-    const nextRate = Number(rate ?? existingSale.rate ?? 0);
+    const nextQuantity = parsePositiveNumber(quantity ?? existingSale.quantity, "Sale quantity");
+    const nextRate = parsePositiveNumber(rate ?? existingSale.rate ?? 0, "Sale rate");
     const amount = nextQuantity * nextRate;
+
+    await validateSaleStock(existingSale.lot_id, nextQuantity, id);
 
     const { data, error } = await supabase
       .from("sales")
       .update({
-        seller: seller ?? existingSale.seller,
+        seller: seller !== undefined ? requireText(seller, "Seller") : existingSale.seller,
         quantity: nextQuantity,
         rate: nextRate,
         amount,
@@ -121,7 +154,7 @@ export const updateSale = async (req, res) => {
       data,
     });
   } catch (err) {
-    res.status(500).json({
+    res.status(getErrorStatus(err)).json({
       success: false,
       error: err.message,
     });
@@ -161,7 +194,7 @@ export const deleteSale = async (req, res) => {
       data: [sale],
     });
   } catch (err) {
-    res.status(500).json({
+    res.status(getErrorStatus(err)).json({
       success: false,
       error: err.message,
     });

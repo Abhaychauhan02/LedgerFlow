@@ -29,12 +29,22 @@ export function calculateLotMetrics(lot, sales = [], expenses = []) {
 }
 
 export function mapLotsWithMetrics(lots = [], sales = [], expenses = []) {
-  return lots.map((lot) => {
+  return lots
+    .map((lot) => {
     const lotSales = sales.filter((sale) => sale.lot_id === lot.id);
     const lotExpenses = expenses.filter((expense) => expense.lot_id === lot.id);
 
     return calculateLotMetrics(lot, lotSales, lotExpenses);
-  });
+    })
+    .sort((left, right) => {
+      if (left.status === "Running" && right.status !== "Running") return -1;
+      if (right.status === "Running" && left.status !== "Running") return 1;
+
+      const leftTime = new Date(left.created_at ?? 0).getTime();
+      const rightTime = new Date(right.created_at ?? 0).getTime();
+
+      return rightTime - leftTime;
+    });
 }
 
 export async function refreshLotAggregates(supabase, lotId) {

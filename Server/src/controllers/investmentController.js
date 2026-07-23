@@ -1,5 +1,6 @@
 import { supabase } from "../config/supabase.js";
 import { isMissingTableError } from "../utils/tableErrors.js";
+import { getErrorStatus, parsePositiveNumber, requireText } from "../utils/validation.js";
 
 async function updateLotInvestment(lotId, delta) {
   const { data: lot, error: lotError } = await supabase
@@ -27,14 +28,17 @@ async function updateLotInvestment(lotId, delta) {
 export const addInvestment = async (req, res) => {
   try {
     const { partner, amount, lot_id } = req.body;
+    const investor = requireText(partner, "Partner");
+    const investmentAmount = parsePositiveNumber(amount, "Investment amount");
+    const lotId = requireText(lot_id, "Lot");
 
     const { data, error } = await supabase
       .from("investments")
       .insert([
         {
-          partner,
-          amount: Number(amount),
-          lot_id,
+          partner: investor,
+          amount: investmentAmount,
+          lot_id: lotId,
         },
       ])
       .select();
@@ -53,14 +57,14 @@ export const addInvestment = async (req, res) => {
       });
     }
 
-    await updateLotInvestment(lot_id, Number(amount));
+    await updateLotInvestment(lotId, investmentAmount);
 
     res.status(201).json({
       success: true,
       data,
     });
   } catch (err) {
-    res.status(500).json({
+    res.status(getErrorStatus(err)).json({
       success: false,
       error: err.message,
     });
@@ -97,7 +101,7 @@ export const getAllInvestments = async (req, res) => {
       data,
     });
   } catch (err) {
-    res.status(500).json({
+    res.status(getErrorStatus(err)).json({
       success: false,
       error: err.message,
     });
@@ -129,11 +133,11 @@ export const updateInvestment = async (req, res) => {
       });
     }
 
-    const nextAmount = Number(amount ?? existingInvestment.amount);
+    const nextAmount = parsePositiveNumber(amount ?? existingInvestment.amount, "Investment amount");
     const { data, error } = await supabase
       .from("investments")
       .update({
-        partner: partner ?? existingInvestment.partner,
+        partner: partner !== undefined ? requireText(partner, "Partner") : existingInvestment.partner,
         amount: nextAmount,
       })
       .eq("id", id)
@@ -154,7 +158,7 @@ export const updateInvestment = async (req, res) => {
       data,
     });
   } catch (err) {
-    res.status(500).json({
+    res.status(getErrorStatus(err)).json({
       success: false,
       error: err.message,
     });
@@ -204,7 +208,7 @@ export const deleteInvestment = async (req, res) => {
       data: [investment],
     });
   } catch (err) {
-    res.status(500).json({
+    res.status(getErrorStatus(err)).json({
       success: false,
       error: err.message,
     });

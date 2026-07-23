@@ -53,7 +53,7 @@ export function ActivityTimeline({ activities }: Props) {
 
       <div className="space-y-4">
         {activities.map((a, i) => {
-          const cfg = typeConfig[a.type];
+          const cfg = typeConfig[a.type] ?? typeConfig.sale;
           return (
             <motion.div
               key={a.id}

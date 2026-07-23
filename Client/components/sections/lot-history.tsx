@@ -1,11 +1,22 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { CalendarDays, Package } from 'lucide-react';
+import { CalendarDays, Loader2, Package, Trash2 } from 'lucide-react';
 import { AnimatedNumber } from '@/components/shared/animated-number';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 
 export type LotHistoryItem = {
-  id: string;
+  id: string | number;
   name: string;
   date: string;
   status: string;
@@ -20,9 +31,11 @@ export type LotHistoryItem = {
 
 type Props = {
   lots: LotHistoryItem[];
+  pendingDeleteId?: string | number | null;
+  onDelete?: (id: string | number) => Promise<void> | void;
 };
 
-export function LotHistory({ lots }: Props) {
+export function LotHistory({ lots, pendingDeleteId, onDelete }: Props) {
   if (lots.length === 0) {
     return (
       <div className="rounded-[1.35rem] border border-border/60 bg-card/95 p-5 text-sm text-foreground/70 shadow-card">
@@ -79,6 +92,46 @@ export function LotHistory({ lots }: Props) {
             <HistoryStat label="Sold" value={lot.soldStock} suffix=" kg" />
             <HistoryStat label="Remaining" value={lot.remainingStock} suffix=" kg" />
           </div>
+
+          {onDelete && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <button
+                  type="button"
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-4 py-2.5 text-sm font-semibold text-destructive transition hover:bg-destructive/15"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete Lot
+                </button>
+              </AlertDialogTrigger>
+              <AlertDialogContent className="rounded-3xl border-white/10 bg-card/95">
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete {lot.name}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This is only allowed when the lot has no sales, expenses or investments. If it contains business transactions, the backend will block deletion safely.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel className="rounded-xl border-white/10 bg-secondary text-foreground hover:bg-secondary/80">
+                    Cancel
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                    className="rounded-xl bg-destructive text-white hover:bg-destructive/90"
+                    onClick={() => onDelete(lot.id)}
+                  >
+                    {String(pendingDeleteId ?? '') === String(lot.id) ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Deleting...
+                      </>
+                    ) : (
+                      'Delete'
+                    )}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </motion.div>
       ))}
     </div>

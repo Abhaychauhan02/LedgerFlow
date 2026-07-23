@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import axios from 'axios';
 import { getApiErrorMessage, getDashboard, type DashboardResponse } from '@/lib/api';
 
 export function useLedgerflowDashboard() {
@@ -22,6 +23,16 @@ export function useLedgerflowDashboard() {
       setData(dashboard);
       return dashboard;
     } catch (err) {
+      if (
+        axios.isAxiosError(err) &&
+        err.response?.status === 404 &&
+        /No running lot found/i.test(String(err.response?.data?.error ?? err.message))
+      ) {
+        setData(null);
+        setError(null);
+        return null;
+      }
+
       const message = getApiErrorMessage(err);
       setError(message);
       throw err;

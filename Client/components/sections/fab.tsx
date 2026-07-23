@@ -1,18 +1,52 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PackagePlus, Plus, ShoppingBag, Receipt, Wallet, X } from 'lucide-react';
+import { Boxes, HandCoins, PackagePlus, Plus, ShoppingBag, Receipt, Wallet, X } from 'lucide-react';
 
 type Props = {
   onAddSale: () => void;
   onAddExpense: () => void;
   onAddInvestment: () => void;
   onAddLot: () => void;
+  onAddProduct: () => void;
+  onAddWithdrawal: () => void;
+  onAddLoan: () => void;
 };
 
-export function Fab({ onAddSale, onAddExpense, onAddInvestment, onAddLot }: Props) {
+export function Fab({
+  onAddSale,
+  onAddExpense,
+  onAddInvestment,
+  onAddLot,
+  onAddProduct,
+  onAddWithdrawal,
+  onAddLoan,
+}: Props) {
   const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setHidden(true);
+
+      if (scrollTimer.current) {
+        clearTimeout(scrollTimer.current);
+      }
+
+      scrollTimer.current = setTimeout(() => setHidden(false), 220);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (scrollTimer.current) {
+        clearTimeout(scrollTimer.current);
+      }
+    };
+  }, []);
 
   const options = [
     {
@@ -37,11 +71,32 @@ export function Fab({ onAddSale, onAddExpense, onAddInvestment, onAddLot }: Prop
       onClick: onAddInvestment,
     },
     {
+      label: 'Withdraw',
+      icon: Wallet,
+      tint: 'text-success',
+      bg: 'bg-success/10',
+      onClick: onAddWithdrawal,
+    },
+    {
+      label: 'Internal Loan',
+      icon: HandCoins,
+      tint: 'text-warning',
+      bg: 'bg-warning/10',
+      onClick: onAddLoan,
+    },
+    {
       label: 'New Lot',
       icon: PackagePlus,
       tint: 'text-primary',
       bg: 'bg-primary/10',
       onClick: onAddLot,
+    },
+    {
+      label: 'Add Product',
+      icon: Boxes,
+      tint: 'text-primary',
+      bg: 'bg-primary/10',
+      onClick: onAddProduct,
     },
   ];
 
@@ -114,7 +169,12 @@ export function Fab({ onAddSale, onAddExpense, onAddInvestment, onAddLot }: Prop
       {/* FAB */}
       <motion.button
         whileTap={{ scale: 0.9 }}
-        animate={{ rotate: open ? 45 : 0 }}
+        animate={{
+          opacity: hidden && !open ? 0 : 1,
+          rotate: open ? 45 : 0,
+          y: hidden && !open ? 18 : 0,
+          pointerEvents: hidden && !open ? 'none' : 'auto',
+        }}
         onClick={() => setOpen((v) => !v)}
         className="fixed bottom-24 left-1/2 z-50 flex h-14 w-14 -translate-x-1/2 items-center justify-center rounded-full gradient-choco text-primary-foreground shadow-glow"
         aria-label="Quick add"

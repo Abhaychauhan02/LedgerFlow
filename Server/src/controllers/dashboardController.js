@@ -1,6 +1,7 @@
 import { supabase } from "../config/supabase.js";
 import { calculateLotMetrics, mapLotsWithMetrics } from "../utils/lotMetrics.js";
 import { isMissingTableError } from "../utils/tableErrors.js";
+import { getErrorStatus } from "../utils/validation.js";
 
 export const getDashboard = async (req, res) => {
   try {
@@ -42,6 +43,27 @@ export const getDashboard = async (req, res) => {
       runningLotSales,
       runningLotExpenses
     );
+    const lotsWithMetrics = mapLotsWithMetrics(allLots, sales ?? [], expenses ?? []);
+    const businessSummary = lotsWithMetrics.reduce(
+      (summary, lot) => ({
+        investment: summary.investment + Number(lot.total_investment ?? 0),
+        revenue: summary.revenue + Number(lot.revenue ?? 0),
+        expenses: summary.expenses + Number(lot.total_expenses ?? 0),
+        profit: summary.profit + Number(lot.profit ?? 0),
+        purchasedStock: summary.purchasedStock + Number(lot.purchased_kg ?? 0),
+        soldStock: summary.soldStock + Number(lot.sold_kg ?? 0),
+        remainingStock: summary.remainingStock + Number(lot.remaining_kg ?? 0),
+      }),
+      {
+        investment: 0,
+        revenue: 0,
+        expenses: 0,
+        profit: 0,
+        purchasedStock: 0,
+        soldStock: 0,
+        remainingStock: 0,
+      }
+    );
 
     res.status(200).json({
       success: true,
@@ -52,16 +74,19 @@ export const getDashboard = async (req, res) => {
         ? []
         : (investments ?? []).filter((investment) => investment.lot_id === runningLot.id),
       summary: {
-        investment: currentLot.total_investment,
-        revenue: currentLot.revenue,
-        expenses: currentLot.total_expenses,
-        profit: currentLot.profit,
-        partnerShare: currentLot.partnerShare,
+        investment: businessSummary.investment,
+        revenue: businessSummary.revenue,
+        expenses: businessSummary.expenses,
+        profit: businessSummary.profit,
+        partnerShare: businessSummary.profit / 3,
+        purchasedStock: businessSummary.purchasedStock,
+        soldStock: businessSummary.soldStock,
+        remainingStock: businessSummary.remainingStock,
       },
-      lots: mapLotsWithMetrics(allLots, sales ?? [], expenses ?? []),
+      lots: lotsWithMetrics,
     });
   } catch (err) {
-    res.status(500).json({
+    res.status(getErrorStatus(err)).json({
       success: false,
       error: err.message,
     });

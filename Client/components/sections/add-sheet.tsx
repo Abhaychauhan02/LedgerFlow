@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, Package, Receipt, ShoppingBag, Wallet, X } from 'lucide-react';
+import { Boxes, HandCoins, Loader2, Package, Receipt, ShoppingBag, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,7 +15,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-export type AddType = 'sale' | 'expense' | 'investment' | 'lot' | null;
+export type AddType =
+  | 'sale'
+  | 'expense'
+  | 'investment'
+  | 'lot'
+  | 'product'
+  | 'withdrawal'
+  | 'loan'
+  | null;
 
 export type AddSheetPayload = {
   seller?: string;
@@ -30,6 +38,10 @@ export type AddSheetPayload = {
   investment?: string;
   purchasedStock?: string;
   sellingPrice?: string;
+  productName?: string;
+  productDescription?: string;
+  lender?: string;
+  borrower?: string;
 };
 
 type Props = {
@@ -37,26 +49,31 @@ type Props = {
   pending?: boolean;
   mode?: 'create' | 'edit';
   initialValues?: AddSheetPayload | null;
+  partnerOptions?: string[];
   onClose: () => void;
   onSubmit: (type: Exclude<AddType, null>, values: AddSheetPayload) => Promise<void>;
 };
 
-const partnerOptions = ['Abhay Chauhan', 'Payal Tiwari', 'Utkarsh Bhardwaj'];
+const defaultPartnerOptions = ['Abhay Chauhan', 'Payal Tiwari', 'Utkarsh Bhardwaj'];
 const expenseCategories = ['Raw Material', 'Packaging', 'Logistics', 'Marketing', 'Utilities'];
 
 const initialForm: AddSheetPayload = {
-  seller: partnerOptions[0],
+  seller: defaultPartnerOptions[0],
   quantity: '',
   amount: '',
   notes: '',
   expenseName: '',
-  paidBy: partnerOptions[0],
+  paidBy: defaultPartnerOptions[0],
   category: expenseCategories[0],
-  partner: partnerOptions[0],
+  partner: defaultPartnerOptions[0],
   lotName: '',
   investment: '40000',
   purchasedStock: '56',
   sellingPrice: '',
+  productName: '',
+  productDescription: '',
+  lender: defaultPartnerOptions[0],
+  borrower: defaultPartnerOptions[1],
 };
 
 const config = {
@@ -84,6 +101,24 @@ const config = {
     tint: 'text-primary',
     bg: 'bg-primary/12',
   },
+  product: {
+    title: 'Add Product',
+    icon: Boxes,
+    tint: 'text-primary',
+    bg: 'bg-primary/12',
+  },
+  withdrawal: {
+    title: 'Partner Withdrawal',
+    icon: Wallet,
+    tint: 'text-success',
+    bg: 'bg-success/10',
+  },
+  loan: {
+    title: 'Internal Loan',
+    icon: HandCoins,
+    tint: 'text-warning',
+    bg: 'bg-warning/10',
+  },
 } as const;
 
 export function AddSheet({
@@ -91,6 +126,7 @@ export function AddSheet({
   pending = false,
   mode = 'create',
   initialValues,
+  partnerOptions = defaultPartnerOptions,
   onClose,
   onSubmit,
 }: Props) {
@@ -98,9 +134,19 @@ export function AddSheet({
 
   useEffect(() => {
     if (type) {
-      setValues(initialValues ?? initialForm);
+      const defaultPartner = partnerOptions[0] ?? defaultPartnerOptions[0];
+      setValues(
+        initialValues ?? {
+          ...initialForm,
+          seller: defaultPartner,
+          paidBy: defaultPartner,
+          partner: defaultPartner,
+          lender: defaultPartner,
+          borrower: partnerOptions[1] ?? defaultPartner,
+        }
+      );
     }
-  }, [type, initialValues]);
+  }, [type, initialValues, partnerOptions]);
 
   const handleSubmit = async () => {
     if (!type || pending) return;
@@ -131,6 +177,7 @@ export function AddSheet({
               values={values}
               pending={pending}
               mode={mode}
+              partnerOptions={partnerOptions}
               onChange={setValues}
               onClose={onClose}
               onSubmit={handleSubmit}
@@ -147,6 +194,7 @@ function SheetContent({
   values,
   pending,
   mode,
+  partnerOptions,
   onChange,
   onClose,
   onSubmit,
@@ -155,6 +203,7 @@ function SheetContent({
   values: AddSheetPayload;
   pending: boolean;
   mode: 'create' | 'edit';
+  partnerOptions: string[];
   onChange: (values: AddSheetPayload) => void;
   onClose: () => void;
   onSubmit: () => Promise<void>;
@@ -171,6 +220,9 @@ function SheetContent({
     (type === 'sale' && (!values.quantity || !values.amount)) ||
     (type === 'expense' && (!values.expenseName || !values.amount)) ||
     (type === 'investment' && !values.amount) ||
+    (type === 'withdrawal' && (!values.partner || !values.amount)) ||
+    (type === 'loan' && (!values.lender || !values.borrower || !values.amount)) ||
+    (type === 'product' && !values.productName) ||
     (type === 'lot' &&
       (!values.lotName || !values.investment || !values.purchasedStock || !values.sellingPrice));
 
@@ -188,6 +240,10 @@ function SheetContent({
             <p className="text-xs font-medium text-muted-foreground">
               {type === 'lot'
                 ? 'Previous running lot will be closed automatically.'
+                : type === 'product'
+                  ? 'Create an independent product workspace.'
+                  : type === 'withdrawal' || type === 'loan'
+                    ? 'Updates partner accounting after the backend confirms it.'
                 : mode === 'edit'
                   ? 'Changes will update the live dashboard immediately.'
                   : 'Saved instantly and synced to the live dashboard.'}
@@ -204,7 +260,7 @@ function SheetContent({
       </div>
 
       <div className="space-y-4">
-        {(type === 'sale' || type === 'investment') && (
+        {(type === 'sale' || type === 'investment' || type === 'withdrawal') && (
           <Field label={type === 'sale' ? 'Seller' : 'Partner'}>
             <Select
               value={type === 'sale' ? values.seller : values.partner}
@@ -223,6 +279,47 @@ function SheetContent({
               </SelectContent>
             </Select>
           </Field>
+        )}
+
+        {type === 'loan' && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Lender">
+              <Select
+                value={values.lender}
+                onValueChange={(value) => setField('lender', value)}
+                disabled={pending}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Lender" />
+                </SelectTrigger>
+                <SelectContent>
+                  {partnerOptions.map((partner) => (
+                    <SelectItem key={partner} value={partner}>
+                      {partner}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Borrower">
+              <Select
+                value={values.borrower}
+                onValueChange={(value) => setField('borrower', value)}
+                disabled={pending}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Borrower" />
+                </SelectTrigger>
+                <SelectContent>
+                  {partnerOptions.map((partner) => (
+                    <SelectItem key={partner} value={partner}>
+                      {partner}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
         )}
 
         {type === 'expense' && (
@@ -317,7 +414,32 @@ function SheetContent({
           </>
         )}
 
-        {type !== 'lot' && (
+        {type === 'product' && (
+          <>
+            <Field label="Product Name">
+              <Input
+                value={values.productName}
+                onChange={(event) => setField('productName', event.target.value)}
+                placeholder="e.g. Chocolate"
+                disabled={pending}
+              />
+            </Field>
+            <Field label="Description">
+              <Textarea
+                value={values.productDescription}
+                onChange={(event) => setField('productDescription', event.target.value)}
+                placeholder="Optional product notes"
+                disabled={pending}
+              />
+            </Field>
+          </>
+        )}
+
+        {(type === 'sale' ||
+          type === 'expense' ||
+          type === 'investment' ||
+          type === 'withdrawal' ||
+          type === 'loan') && (
           <div className="grid grid-cols-2 gap-3">
             {type === 'sale' && (
               <Field label="Quantity (kg)">
@@ -342,7 +464,7 @@ function SheetContent({
           </div>
         )}
 
-        {(type === 'sale' || type === 'expense') && (
+        {(type === 'sale' || type === 'expense' || type === 'withdrawal' || type === 'loan') && (
           <Field label="Notes">
             <Textarea
               value={values.notes}
@@ -350,7 +472,11 @@ function SheetContent({
               placeholder={
                 type === 'sale'
                   ? 'Order details, customer name...'
-                  : 'Optional description for the team'
+                  : type === 'withdrawal'
+                    ? 'Withdrawal reason or transfer note...'
+                    : type === 'loan'
+                      ? 'Loan terms or repayment note...'
+                      : 'Optional description for the team'
               }
               rows={3}
               disabled={pending}
