@@ -36,3 +36,35 @@ export function mapLotsWithMetrics(lots = [], sales = [], expenses = []) {
     return calculateLotMetrics(lot, lotSales, lotExpenses);
   });
 }
+
+export async function refreshLotAggregates(supabase, lotId) {
+  const [{ data: lot, error: lotError }, { data: sales, error: salesError }, { data: expenses, error: expensesError }] =
+    await Promise.all([
+      supabase.from("lots").select("*").eq("id", lotId).single(),
+      supabase.from("sales").select("*").eq("lot_id", lotId),
+      supabase.from("expenses").select("*").eq("lot_id", lotId),
+    ]);
+
+  if (lotError || salesError || expensesError) {
+    throw new Error(lotError?.message || salesError?.message || expensesError?.message);
+  }
+
+  const soldKg = (sales ?? []).reduce((total, sale) => total + toNumber(sale.quantity), 0);
+  const remainingKg = Math.max(toNumber(lot.purchased_kg) - soldKg, 0);
+
+  const { data: updatedLot, error: updateError } = await supabase
+    .from("lots")
+    .update({
+      sold_kg: soldKg,
+      remaining_kg: remainingKg,
+    })
+    .eq("id", lotId)
+    .select("*")
+    .single();
+
+  if (updateError) {
+    throw new Error(updateError.message);
+  }
+
+  return calculateLotMetrics(updatedLot, sales ?? [], expenses ?? []);
+}

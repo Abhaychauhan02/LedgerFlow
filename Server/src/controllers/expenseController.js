@@ -65,6 +65,53 @@ export const getAllExpenses = async (req, res) => {
   }
 };
 
+export const updateExpense = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { expense_name, amount, notes } = req.body;
+
+    const { data: existingExpense, error: existingError } = await supabase
+      .from("expenses")
+      .select("*")
+      .eq("id", id)
+      .single();
+
+    if (existingError) {
+      return res.status(404).json({
+        success: false,
+        error: existingError.message,
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("expenses")
+      .update({
+        expense_name: expense_name ?? existingExpense.expense_name,
+        amount: Number(amount ?? existingExpense.amount),
+        notes: notes ?? existingExpense.notes,
+      })
+      .eq("id", id)
+      .select();
+
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        error: error.message,
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+};
+
 export const deleteExpense = async (req, res) => {
   try {
     const { id } = req.params;
@@ -82,10 +129,7 @@ export const deleteExpense = async (req, res) => {
       });
     }
 
-    const { error: deleteError } = await supabase
-      .from("expenses")
-      .delete()
-      .eq("id", id);
+    const { error: deleteError } = await supabase.from("expenses").delete().eq("id", id);
 
     if (deleteError) {
       return res.status(400).json({

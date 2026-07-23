@@ -11,6 +11,7 @@ import {
   Calendar,
   Loader2,
   MoreHorizontal,
+  Pencil,
   Trash2,
 } from 'lucide-react';
 import { AnimatedNumber } from '@/components/shared/animated-number';
@@ -53,10 +54,11 @@ export type ExpenseItem = {
 type Props = {
   expenses: ExpenseItem[];
   pendingDeleteId?: string | null;
+  onEdit?: (expense: ExpenseItem) => void;
   onDelete: (id: string) => Promise<void> | void;
 };
 
-export function ExpensesList({ expenses, pendingDeleteId, onDelete }: Props) {
+export function ExpensesList({ expenses, pendingDeleteId, onEdit, onDelete }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   if (expenses.length === 0) {
@@ -121,6 +123,12 @@ export function ExpensesList({ expenses, pendingDeleteId, onDelete }: Props) {
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-44">
+                      {onEdit && (
+                        <DropdownMenuItem onClick={() => onEdit(e)}>
+                          <Pencil className="mr-2 h-4 w-4" />
+                          Edit Expense
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem
                         className="text-destructive focus:text-destructive"
                         onClick={() => setSelectedId(e.id)}

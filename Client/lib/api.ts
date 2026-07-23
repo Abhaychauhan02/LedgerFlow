@@ -75,6 +75,7 @@ export type DashboardResponse = {
   currentLot: DashboardLot;
   sales: DashboardSale[];
   expenses: DashboardExpense[];
+  investments?: DashboardInvestment[];
   summary: DashboardSummary;
   lots?: LotRecord[];
 };
@@ -124,6 +125,13 @@ export type CreateLotPayload = {
   selling_price: number;
 };
 
+export type UpdateSalePayload = Partial<CreateSalePayload>;
+export type UpdateExpensePayload = Partial<CreateExpensePayload>;
+export type UpdateInvestmentPayload = Partial<CreateInvestmentPayload>;
+export type UpdateLotPayload = Partial<CreateLotPayload> & {
+  status?: string;
+};
+
 export const getDashboard = async () => {
   const { data } = await api.get<DashboardResponse>('/dashboard');
   return data;
@@ -154,6 +162,11 @@ export const deleteSale = async (id: string) => {
   return data;
 };
 
+export const updateSale = async (id: string, payload: UpdateSalePayload) => {
+  const { data } = await api.put<MutationResponse<DashboardSale>>(`/sales/${id}`, payload);
+  return data;
+};
+
 export const createExpense = async (payload: CreateExpensePayload) => {
   const { data } = await api.post<MutationResponse<DashboardExpense>>('/expenses', payload);
   return data;
@@ -161,6 +174,11 @@ export const createExpense = async (payload: CreateExpensePayload) => {
 
 export const deleteExpense = async (id: string) => {
   const { data } = await api.delete<MutationResponse<DashboardExpense>>(`/expenses/${id}`);
+  return data;
+};
+
+export const updateExpense = async (id: string, payload: UpdateExpensePayload) => {
+  const { data } = await api.put<MutationResponse<DashboardExpense>>(`/expenses/${id}`, payload);
   return data;
 };
 
@@ -183,6 +201,29 @@ export const deleteInvestment = async (id: string) => {
   const { data } = await api.delete<MutationResponse<DashboardInvestment>>(
     `/investments/${id}`
   );
+  return data;
+};
+
+export const updateInvestment = async (id: string, payload: UpdateInvestmentPayload) => {
+  const { data } = await api.put<MutationResponse<DashboardInvestment>>(
+    `/investments/${id}`,
+    payload
+  );
+  return data;
+};
+
+export const updateLot = async (id: string, payload: UpdateLotPayload) => {
+  const { data } = await api.put<MutationResponse<DashboardLot>>(`/lots/${id}`, payload);
+  return data;
+};
+
+export const closeLot = async (id: string) => {
+  const { data } = await api.patch<MutationResponse<DashboardLot>>(`/lots/${id}/close`);
+  return data;
+};
+
+export const deleteLot = async (id: string) => {
+  const { data } = await api.delete<MutationResponse<DashboardLot>>(`/lots/${id}`);
   return data;
 };
 

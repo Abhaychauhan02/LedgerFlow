@@ -3,17 +3,22 @@ import { calculateLotMetrics, mapLotsWithMetrics } from "../utils/lotMetrics.js"
 
 export const getDashboard = async (req, res) => {
   try {
-    const [{ data: lots, error: lotsError }, { data: sales, error: salesError }, { data: expenses, error: expensesError }] =
+    const [{ data: lots, error: lotsError }, { data: sales, error: salesError }, { data: expenses, error: expensesError }, { data: investments, error: investmentsError }] =
       await Promise.all([
         supabase.from("lots").select("*").order("created_at", { ascending: false }),
         supabase.from("sales").select("*"),
         supabase.from("expenses").select("*"),
+        supabase.from("investments").select("*"),
       ]);
 
-    if (lotsError || salesError || expensesError) {
+    if (lotsError || salesError || expensesError || investmentsError) {
       return res.status(400).json({
         success: false,
-        error: lotsError?.message || salesError?.message || expensesError?.message,
+        error:
+          lotsError?.message ||
+          salesError?.message ||
+          expensesError?.message ||
+          investmentsError?.message,
       });
     }
 
@@ -42,6 +47,7 @@ export const getDashboard = async (req, res) => {
       currentLot,
       sales: runningLotSales,
       expenses: runningLotExpenses,
+      investments: (investments ?? []).filter((investment) => investment.lot_id === runningLot.id),
       summary: {
         investment: currentLot.total_investment,
         revenue: currentLot.revenue,

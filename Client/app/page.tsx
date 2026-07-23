@@ -21,16 +21,22 @@ import { Fab } from '@/components/sections/fab';
 import { AddSheet, type AddSheetPayload, type AddType } from '@/components/sections/add-sheet';
 import { SectionHeader } from '@/components/shared/section-header';
 import {
+  closeLot,
   createExpense,
   createInvestment,
   createLot,
   createSale,
+  deleteLot,
   deleteExpense,
   deleteInvestment,
   deleteSale,
   getApiErrorMessage,
   getInvestments,
   getLots,
+  updateExpense,
+  updateInvestment,
+  updateLot,
+  updateSale,
   type DashboardExpense,
   type DashboardInvestment,
   type DashboardLot,
@@ -56,6 +62,11 @@ const PARTNERS = [
 export default function Home() {
   const [view, setView] = useState<View>('dashboard');
   const [addType, setAddType] = useState<AddType>(null);
+  const [editTarget, setEditTarget] = useState<{
+    id: string;
+    type: Exclude<AddType, null>;
+    values: AddSheetPayload;
+  } | null>(null);
   const [mutationPending, setMutationPending] = useState(false);
   const [deletePendingId, setDeletePendingId] = useState<string | null>(null);
   const [lots, setLots] = useState<LotRecord[]>([]);
@@ -108,6 +119,13 @@ export default function Home() {
   }, [data?.lots]);
 
   useEffect(() => {
+    if (data?.investments) {
+      setInvestments(data.investments);
+      setInvestmentsLoading(false);
+      setInvestmentsError(null);
+      return;
+    }
+
     const lotId = data?.currentLot?.id;
 
     if (!lotId) {
@@ -190,23 +208,42 @@ export default function Home() {
   };
 
   const openAdd = (type: AddType) => setAddType(type);
+  const openEdit = (
+    type: Exclude<AddType, null>,
+    id: string,
+    values: AddSheetPayload
+  ) => {
+    setEditTarget({ id, type, values });
+    setAddType(type);
+  };
 
   const handleSubmit = async (type: Exclude<AddType, null>, values: AddSheetPayload) => {
     try {
       setMutationPending(true);
+      const editing = editTarget?.type === type ? editTarget : null;
 
       if (type === 'lot') {
-        await createLot({
-          lot_name: values.lotName || 'New Lot',
-          total_investment: Number(values.investment || 0),
-          purchased_kg: Number(values.purchasedStock || 0),
-          selling_price: Number(values.sellingPrice || 0),
-        });
+        if (editing) {
+          await updateLot(editing.id, {
+            lot_name: values.lotName || 'New Lot',
+            total_investment: Number(values.investment || 0),
+            purchased_kg: Number(values.purchasedStock || 0),
+            selling_price: Number(values.sellingPrice || 0),
+          });
+        } else {
+          await createLot({
+            lot_name: values.lotName || 'New Lot',
+            total_investment: Number(values.investment || 0),
+            purchased_kg: Number(values.purchasedStock || 0),
+            selling_price: Number(values.sellingPrice || 0),
+          });
+        }
         await refreshDashboard();
         await refreshLotHistory();
         setInvestments([]);
         setAddType(null);
-        toast.success('New lot created');
+        setEditTarget(null);
+        toast.success(editing ? 'Lot Updated' : 'New lot created');
         return;
       }
 
@@ -226,17 +263,27 @@ export default function Home() {
           return;
         }
 
-        await createSale({
-          seller: values.seller,
-          quantity,
-          rate: amount / quantity,
-          notes: values.notes?.trim(),
-          lot_id: data.currentLot.id,
-        });
+        if (editing) {
+          await updateSale(editing.id, {
+            seller: values.seller,
+            quantity,
+            rate: amount / quantity,
+            notes: values.notes?.trim(),
+          });
+        } else {
+          await createSale({
+            seller: values.seller,
+            quantity,
+            rate: amount / quantity,
+            notes: values.notes?.trim(),
+            lot_id: data.currentLot.id,
+          });
+        }
 
         await refreshDashboard();
         setAddType(null);
-        toast.success('Sale Added');
+        setEditTarget(null);
+        toast.success(editing ? 'Sale Updated' : 'Sale Added');
         return;
       }
 
@@ -250,16 +297,25 @@ export default function Home() {
           return;
         }
 
-        await createExpense({
-          expense_name: values.expenseName,
-          amount,
-          notes: serializeExpenseNotes(values),
-          lot_id: data.currentLot.id,
-        });
+        if (editing) {
+          await updateExpense(editing.id, {
+            expense_name: values.expenseName,
+            amount,
+            notes: serializeExpenseNotes(values),
+          });
+        } else {
+          await createExpense({
+            expense_name: values.expenseName,
+            amount,
+            notes: serializeExpenseNotes(values),
+            lot_id: data.currentLot.id,
+          });
+        }
 
         await refreshDashboard();
         setAddType(null);
-        toast.success('Expense Added');
+        setEditTarget(null);
+        toast.success(editing ? 'Expense Updated' : 'Expense Added');
         return;
       }
 
@@ -273,23 +329,46 @@ export default function Home() {
           return;
         }
 
-        const result = await createInvestment({
-          partner: values.partner,
-          amount,
-          lot_id: data.currentLot.id,
-        });
-
-        setInvestments((previous) => {
-          const payload = Array.isArray(result.data) ? result.data : [result.data];
-          return [...payload, ...previous];
-        });
+        if (editing) {
+          await updateInvestment(editing.id, {
+            partner: values.partner,
+            amount,
+          });
+        } else {
+          await createInvestment({
+            partner: values.partner,
+            amount,
+            lot_id: data.currentLot.id,
+          });
+        }
 
         await refreshDashboard();
         setAddType(null);
-        toast.success('Investment Added');
+        setEditTarget(null);
+        toast.success(editing ? 'Investment Updated' : 'Investment Added');
       }
     } catch (err) {
       toast.error('Failed to Save', {
+        description: getApiErrorMessage(err),
+      });
+    } finally {
+      setMutationPending(false);
+    }
+  };
+
+  const handleLotAction = async (action: 'close' | 'delete', lotId: string) => {
+    try {
+      setMutationPending(true);
+      if (action === 'close') {
+        await closeLot(lotId);
+      } else {
+        await deleteLot(lotId);
+      }
+      await refreshDashboard();
+      await refreshLotHistory();
+      toast.success(action === 'close' ? 'Lot Closed' : 'Lot Deleted');
+    } catch (err) {
+      toast.error(action === 'close' ? 'Failed to Close Lot' : 'Failed to Delete Lot', {
         description: getApiErrorMessage(err),
       });
     } finally {
@@ -376,6 +455,14 @@ export default function Home() {
                 <SectionHeader title="Sales" subtitle={`${sales.length} live sales in the current lot`} />
                 <SalesList
                   sales={sales}
+                  onEdit={(sale) =>
+                    openEdit('sale', sale.id, {
+                      seller: sale.seller,
+                      quantity: String(sale.quantity),
+                      amount: String(sale.amount),
+                      notes: sale.notes,
+                    })
+                  }
                   pendingDeleteId={deletePendingId}
                   onDelete={(id) => handleDelete('sale', id)}
                 />
@@ -387,6 +474,15 @@ export default function Home() {
                 <SectionHeader title="Expenses" subtitle={`${expenses.length} live expenses in the current lot`} />
                 <ExpensesList
                   expenses={expenses}
+                  onEdit={(expense) =>
+                    openEdit('expense', expense.id, {
+                      expenseName: expense.name,
+                      amount: String(expense.amount),
+                      paidBy: expense.paidBy,
+                      category: expense.category,
+                      notes: '',
+                    })
+                  }
                   pendingDeleteId={deletePendingId}
                   onDelete={(id) => handleDelete('expense', id)}
                 />
@@ -403,6 +499,12 @@ export default function Home() {
                 />
                 <InvestmentsList
                   investments={investmentItems}
+                  onEdit={(investment) =>
+                    openEdit('investment', investment.id, {
+                      partner: investment.partner,
+                      amount: String(investment.amount),
+                    })
+                  }
                   pendingDeleteId={deletePendingId}
                   onDelete={(id) => handleDelete('investment', id)}
                 />
@@ -422,7 +524,20 @@ export default function Home() {
             {view === 'settings' && (
               <motion.div key="settings" {...pageTransition} className="space-y-5 pt-6">
                 <SectionHeader title="Settings" subtitle="Business preferences" />
-                <SettingsPanel />
+                <SettingsPanel
+                  currentLotId={data.currentLot.id}
+                  onCreateLot={() => openAdd('lot')}
+                  onRenameLot={() =>
+                    openEdit('lot', data.currentLot.id, {
+                      lotName: data.currentLot.lot_name,
+                      investment: String(data.summary.investment),
+                      purchasedStock: String(data.currentLot.purchased_kg),
+                      sellingPrice: String(data.currentLot.selling_price ?? ''),
+                    })
+                  }
+                  onCloseLot={() => handleLotAction('close', data.currentLot.id)}
+                  onDeleteLot={() => handleLotAction('delete', data.currentLot.id)}
+                />
               </motion.div>
             )}
           </AnimatePresence>
@@ -439,7 +554,12 @@ export default function Home() {
       <AddSheet
         type={addType}
         pending={mutationPending}
-        onClose={() => setAddType(null)}
+        mode={editTarget ? 'edit' : 'create'}
+        initialValues={editTarget?.values ?? null}
+        onClose={() => {
+          setAddType(null);
+          setEditTarget(null);
+        }}
         onSubmit={handleSubmit}
       />
     </main>
@@ -512,15 +632,26 @@ function EmptyState() {
   );
 }
 
-function SettingsPanel() {
+function SettingsPanel({
+  currentLotId,
+  onCreateLot,
+  onRenameLot,
+  onCloseLot,
+  onDeleteLot,
+}: {
+  currentLotId: string;
+  onCreateLot: () => void;
+  onRenameLot: () => void;
+  onCloseLot: () => void;
+  onDeleteLot: () => void;
+}) {
   return (
     <div className="space-y-3">
       {[
-        { label: 'Business Profile', desc: 'Name, partners, lot settings' },
-        { label: 'Notifications', desc: 'Sale & expense alerts' },
-        { label: 'Export Data', desc: 'Download lot reports' },
-        { label: 'Currency', desc: 'INR (₹)' },
-        { label: 'About', desc: 'LedgerFlow v1.0' },
+        { label: 'Rename Lot', desc: 'Update the current lot details', onClick: onRenameLot },
+        { label: 'Create New Lot', desc: 'Close current running lot and start another', onClick: onCreateLot },
+        { label: 'Close Current Lot', desc: `Close running lot ${currentLotId.slice(0, 6)}...`, onClick: onCloseLot },
+        { label: 'Delete Current Lot', desc: 'Only allowed when no sales or expenses exist', onClick: onDeleteLot },
       ].map((s, i) => (
         <motion.div
           key={s.label}
@@ -528,6 +659,7 @@ function SettingsPanel() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay: i * 0.05 }}
           className="flex items-center justify-between rounded-2xl border border-border/60 bg-card/95 p-4 shadow-card"
+          onClick={s.onClick}
         >
           <div>
             <p className="text-sm font-semibold text-foreground">{s.label}</p>

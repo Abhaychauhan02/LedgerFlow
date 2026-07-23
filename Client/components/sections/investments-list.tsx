@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowDownLeft, Calendar, Loader2, MoreHorizontal, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, Calendar, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { AnimatedNumber } from '@/components/shared/animated-number';
 import {
   AlertDialog,
@@ -31,10 +31,11 @@ export type InvestmentItem = {
 type Props = {
   investments: InvestmentItem[];
   pendingDeleteId?: string | null;
+  onEdit?: (investment: InvestmentItem) => void;
   onDelete?: (id: string) => Promise<void> | void;
 };
 
-export function InvestmentsList({ investments, pendingDeleteId, onDelete }: Props) {
+export function InvestmentsList({ investments, pendingDeleteId, onEdit, onDelete }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   if (investments.length === 0) {
@@ -83,6 +84,12 @@ export function InvestmentsList({ investments, pendingDeleteId, onDelete }: Prop
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-44">
+                    {onEdit && (
+                      <DropdownMenuItem onClick={() => onEdit(inv)}>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Edit Investment
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
                       onClick={() => setSelectedId(inv.id)}

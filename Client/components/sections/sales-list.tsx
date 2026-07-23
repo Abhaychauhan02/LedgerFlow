@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Calendar, Loader2, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Calendar, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { AnimatedNumber } from '@/components/shared/animated-number';
 import {
   AlertDialog,
@@ -34,10 +34,11 @@ export type SaleItem = {
 type Props = {
   sales: SaleItem[];
   pendingDeleteId?: string | null;
+  onEdit?: (sale: SaleItem) => void;
   onDelete: (id: string) => Promise<void> | void;
 };
 
-export function SalesList({ sales, pendingDeleteId, onDelete }: Props) {
+export function SalesList({ sales, pendingDeleteId, onEdit, onDelete }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   if (sales.length === 0) {
@@ -95,6 +96,12 @@ export function SalesList({ sales, pendingDeleteId, onDelete }: Props) {
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-40">
+                    {onEdit && (
+                      <DropdownMenuItem onClick={() => onEdit(s)}>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Edit Sale
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
                       onClick={() => setSelectedId(s.id)}

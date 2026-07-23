@@ -1,4 +1,5 @@
 import { supabase } from "../config/supabase.js";
+import { refreshLotAggregates } from "../utils/lotMetrics.js";
 
 export const addSale = async (req, res) => {
   try {
@@ -6,22 +7,6 @@ export const addSale = async (req, res) => {
     const saleQuantity = Number(quantity);
     const saleRate = Number(rate);
     const amount = saleQuantity * saleRate;
-
-    const { data: lot, error: lotError } = await supabase
-      .from("lots")
-      .select("*")
-      .eq("id", lot_id)
-      .single();
-
-    if (lotError) {
-      return res.status(400).json({
-        success: false,
-        error: lotError.message,
-      });
-    }
-
-    const nextSoldKg = Number(lot.sold_kg) + saleQuantity;
-    const nextRemainingKg = Math.max(Number(lot.purchased_kg) - nextSoldKg, 0);
 
     const { data, error } = await supabase
       .from("sales")
@@ -44,20 +29,7 @@ export const addSale = async (req, res) => {
       });
     }
 
-    const { error: updateError } = await supabase
-      .from("lots")
-      .update({
-        sold_kg: nextSoldKg,
-        remaining_kg: nextRemainingKg,
-      })
-      .eq("id", lot_id);
-
-    if (updateError) {
-      return res.status(400).json({
-        success: false,
-        error: updateError.message,
-      });
-    }
+    await refreshLotAggregates(supabase, lot_id);
 
     res.json({
       success: true,
@@ -101,6 +73,61 @@ export const getAllSales = async (req, res) => {
   }
 };
 
+export const updateSale = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { seller, quantity, rate, notes } = req.body;
+
+    const { data: existingSale, error: existingError } = await supabase
+      .from("sales")
+      .select("*")
+      .eq("id", id)
+      .single();
+
+    if (existingError) {
+      return res.status(404).json({
+        success: false,
+        error: existingError.message,
+      });
+    }
+
+    const nextQuantity = Number(quantity ?? existingSale.quantity);
+    const nextRate = Number(rate ?? existingSale.rate ?? 0);
+    const amount = nextQuantity * nextRate;
+
+    const { data, error } = await supabase
+      .from("sales")
+      .update({
+        seller: seller ?? existingSale.seller,
+        quantity: nextQuantity,
+        rate: nextRate,
+        amount,
+        notes: notes ?? existingSale.notes,
+      })
+      .eq("id", id)
+      .select();
+
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        error: error.message,
+      });
+    }
+
+    await refreshLotAggregates(supabase, existingSale.lot_id);
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+};
+
 export const deleteSale = async (req, res) => {
   try {
     const { id } = req.params;
@@ -118,26 +145,7 @@ export const deleteSale = async (req, res) => {
       });
     }
 
-    const { data: lot, error: lotError } = await supabase
-      .from("lots")
-      .select("*")
-      .eq("id", sale.lot_id)
-      .single();
-
-    if (lotError) {
-      return res.status(400).json({
-        success: false,
-        error: lotError.message,
-      });
-    }
-
-    const nextSoldKg = Math.max(Number(lot.sold_kg) - Number(sale.quantity), 0);
-    const nextRemainingKg = Math.max(Number(lot.purchased_kg) - nextSoldKg, 0);
-
-    const { error: deleteError } = await supabase
-      .from("sales")
-      .delete()
-      .eq("id", id);
+    const { error: deleteError } = await supabase.from("sales").delete().eq("id", id);
 
     if (deleteError) {
       return res.status(400).json({
@@ -146,20 +154,7 @@ export const deleteSale = async (req, res) => {
       });
     }
 
-    const { error: updateError } = await supabase
-      .from("lots")
-      .update({
-        sold_kg: nextSoldKg,
-        remaining_kg: nextRemainingKg,
-      })
-      .eq("id", sale.lot_id);
-
-    if (updateError) {
-      return res.status(400).json({
-        success: false,
-        error: updateError.message,
-      });
-    }
+    await refreshLotAggregates(supabase, sale.lot_id);
 
     res.status(200).json({
       success: true,

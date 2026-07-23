@@ -35,6 +35,8 @@ export type AddSheetPayload = {
 type Props = {
   type: AddType;
   pending?: boolean;
+  mode?: 'create' | 'edit';
+  initialValues?: AddSheetPayload | null;
   onClose: () => void;
   onSubmit: (type: Exclude<AddType, null>, values: AddSheetPayload) => Promise<void>;
 };
@@ -84,14 +86,21 @@ const config = {
   },
 } as const;
 
-export function AddSheet({ type, pending = false, onClose, onSubmit }: Props) {
+export function AddSheet({
+  type,
+  pending = false,
+  mode = 'create',
+  initialValues,
+  onClose,
+  onSubmit,
+}: Props) {
   const [values, setValues] = useState<AddSheetPayload>(initialForm);
 
   useEffect(() => {
     if (type) {
-      setValues(initialForm);
+      setValues(initialValues ?? initialForm);
     }
-  }, [type]);
+  }, [type, initialValues]);
 
   const handleSubmit = async () => {
     if (!type || pending) return;
@@ -121,6 +130,7 @@ export function AddSheet({ type, pending = false, onClose, onSubmit }: Props) {
               type={type}
               values={values}
               pending={pending}
+              mode={mode}
               onChange={setValues}
               onClose={onClose}
               onSubmit={handleSubmit}
@@ -136,6 +146,7 @@ function SheetContent({
   type,
   values,
   pending,
+  mode,
   onChange,
   onClose,
   onSubmit,
@@ -143,6 +154,7 @@ function SheetContent({
   type: Exclude<AddType, null>;
   values: AddSheetPayload;
   pending: boolean;
+  mode: 'create' | 'edit';
   onChange: (values: AddSheetPayload) => void;
   onClose: () => void;
   onSubmit: () => Promise<void>;
@@ -176,7 +188,9 @@ function SheetContent({
             <p className="text-xs font-medium text-muted-foreground">
               {type === 'lot'
                 ? 'Previous running lot will be closed automatically.'
-                : 'Saved instantly and synced to the live dashboard.'}
+                : mode === 'edit'
+                  ? 'Changes will update the live dashboard immediately.'
+                  : 'Saved instantly and synced to the live dashboard.'}
             </p>
           </div>
         </div>
@@ -361,10 +375,12 @@ function SheetContent({
             {pending ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Saving...
+                {mode === 'edit' ? 'Updating...' : 'Saving...'}
               </>
             ) : type === 'lot' ? (
-              'Create Lot'
+              mode === 'edit' ? 'Update Lot' : 'Create Lot'
+            ) : mode === 'edit' ? (
+              'Update'
             ) : (
               'Save'
             )}
