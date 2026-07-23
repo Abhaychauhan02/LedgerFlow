@@ -1,4 +1,5 @@
 import { supabase } from "../config/supabase.js";
+import { isMissingTableError } from "../utils/tableErrors.js";
 
 async function updateLotInvestment(lotId, delta) {
   const { data: lot, error: lotError } = await supabase
@@ -39,6 +40,13 @@ export const addInvestment = async (req, res) => {
       .select();
 
     if (error) {
+      if (isMissingTableError(error)) {
+        return res.status(503).json({
+          success: false,
+          error: "The investments table is not ready yet. Apply the database migration first.",
+        });
+      }
+
       return res.status(400).json({
         success: false,
         error: error.message,
@@ -70,6 +78,13 @@ export const getAllInvestments = async (req, res) => {
 
     const { data, error } = await query.order("investment_date", { ascending: false });
 
+    if (error && isMissingTableError(error)) {
+      return res.status(200).json({
+        success: true,
+        data: [],
+      });
+    }
+
     if (error) {
       return res.status(400).json({
         success: false,
@@ -99,6 +114,13 @@ export const updateInvestment = async (req, res) => {
       .select("*")
       .eq("id", id)
       .single();
+
+    if (existingError && isMissingTableError(existingError)) {
+      return res.status(503).json({
+        success: false,
+        error: "The investments table is not ready yet. Apply the database migration first.",
+      });
+    }
 
     if (existingError) {
       return res.status(404).json({
@@ -148,6 +170,13 @@ export const deleteInvestment = async (req, res) => {
       .select("*")
       .eq("id", id)
       .single();
+
+    if (investmentError && isMissingTableError(investmentError)) {
+      return res.status(503).json({
+        success: false,
+        error: "The investments table is not ready yet. Apply the database migration first.",
+      });
+    }
 
     if (investmentError) {
       return res.status(404).json({

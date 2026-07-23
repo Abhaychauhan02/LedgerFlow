@@ -1,5 +1,6 @@
 import { supabase } from "../config/supabase.js";
 import { calculateLotMetrics, mapLotsWithMetrics } from "../utils/lotMetrics.js";
+import { isMissingTableError } from "../utils/tableErrors.js";
 
 export const getDashboard = async (req, res) => {
   try {
@@ -11,7 +12,7 @@ export const getDashboard = async (req, res) => {
         supabase.from("investments").select("*"),
       ]);
 
-    if (lotsError || salesError || expensesError || investmentsError) {
+    if (lotsError || salesError || expensesError || (investmentsError && !isMissingTableError(investmentsError))) {
       return res.status(400).json({
         success: false,
         error:
@@ -47,7 +48,9 @@ export const getDashboard = async (req, res) => {
       currentLot,
       sales: runningLotSales,
       expenses: runningLotExpenses,
-      investments: (investments ?? []).filter((investment) => investment.lot_id === runningLot.id),
+      investments: isMissingTableError(investmentsError)
+        ? []
+        : (investments ?? []).filter((investment) => investment.lot_id === runningLot.id),
       summary: {
         investment: currentLot.total_investment,
         revenue: currentLot.revenue,

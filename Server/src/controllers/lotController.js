@@ -1,5 +1,6 @@
 import { supabase } from "../config/supabase.js";
 import { mapLotsWithMetrics } from "../utils/lotMetrics.js";
+import { isMissingTableError } from "../utils/tableErrors.js";
 
 async function fetchLotHistory() {
   const [{ data: lots, error: lotsError }, { data: sales, error: salesError }, { data: expenses, error: expensesError }] =
@@ -162,7 +163,7 @@ export const deleteLot = async (req, res) => {
         supabase.from("investments").select("id").eq("lot_id", id),
       ]);
 
-    if (salesError || expensesError || investmentsError) {
+    if (salesError || expensesError || (investmentsError && !isMissingTableError(investmentsError))) {
       return res.status(400).json({
         success: false,
         error: salesError?.message || expensesError?.message || investmentsError?.message,
@@ -176,7 +177,7 @@ export const deleteLot = async (req, res) => {
       });
     }
 
-    if ((investments?.length ?? 0) > 0) {
+    if (!isMissingTableError(investmentsError) && (investments?.length ?? 0) > 0) {
       const { error: investmentDeleteError } = await supabase
         .from("investments")
         .delete()
