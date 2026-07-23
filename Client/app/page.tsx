@@ -40,6 +40,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import {
@@ -1626,6 +1627,237 @@ function buildProductReportCsv(dashboard: ProductDashboardResponse) {
 
 function csvCell(value: unknown) {
   return `"${String(value ?? '').replace(/"/g, '""')}"`;
+}
+
+function ProductTransactionList({ dashboard }: { dashboard: ProductDashboardResponse }) {
+  const rows = [
+    ...dashboard.sales.map((sale) => ({
+      id: `sale-${sale.id}`,
+      label: 'Sale',
+      title: sale.seller,
+      amount: Number(sale.amount ?? 0),
+      meta: `${Number(sale.quantity ?? 0)} kg · ${formatDisplayDate(sale.sale_date ?? sale.created_at)}`,
+      tone: 'text-success',
+    })),
+    ...dashboard.expenses.map((expense) => ({
+      id: `expense-${expense.id}`,
+      label: 'Expense',
+      title: expense.expense_name,
+      amount: Number(expense.amount ?? 0),
+      meta: formatDisplayDate(expense.expense_date ?? expense.created_at),
+      tone: 'text-destructive',
+    })),
+    ...dashboard.investments.map((investment) => ({
+      id: `investment-${investment.id}`,
+      label: 'Investment',
+      title: investment.partner,
+      amount: Number(investment.amount ?? 0),
+      meta: formatDisplayDate(investment.investment_date ?? investment.created_at),
+      tone: 'text-info',
+    })),
+  ]
+    .sort((left, right) => toTimestamp(right.meta) - toTimestamp(left.meta))
+    .slice(0, 8);
+
+  if (rows.length === 0) {
+    return <p className="mt-3 text-xs text-muted-foreground">No product transactions yet.</p>;
+  }
+
+  return (
+    <div className="mt-4 space-y-3">
+      {rows.map((row) => (
+        <div key={row.id} className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-foreground/55">
+              {row.label}
+            </p>
+            <p className="mt-0.5 text-sm font-medium text-foreground">{row.title}</p>
+            <p className="mt-0.5 text-xs text-foreground/60">{row.meta}</p>
+          </div>
+          <p className={`font-display text-sm font-bold ${row.tone}`}>
+            ₹{row.amount.toLocaleString('en-IN')}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function safeFileName(value: string) {
+  return String(value || 'ledgerflow-report')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'ledgerflow-report';
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function buildProductReportImageBlob(dashboard: ProductDashboardResponse) {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+      <rect width="1200" height="900" fill="#11100f"/>
+      <rect x="72" y="72" width="1056" height="756" rx="36" fill="#191715" stroke="#f59e0b" stroke-opacity="0.35"/>
+      <text x="112" y="150" fill="#fff7ed" font-family="Arial" font-size="44" font-weight="700">${escapeXml(dashboard.product.name)} Report</text>
+      <text x="112" y="205" fill="#fed7aa" font-family="Arial" font-size="22">Generated ${escapeXml(formatDisplayDate(new Date().toISOString()))}</text>
+      ${[
+        ['Revenue', dashboard.summary.revenue],
+        ['Expenses', dashboard.summary.expenses],
+        ['Investment', dashboard.summary.investments],
+        ['Profit', dashboard.summary.profit],
+        ['Stock', dashboard.summary.stock],
+        ['Remaining', dashboard.summary.remainingInventory],
+      ]
+        .map((item, index) => {
+          const x = 112 + (index % 2) * 500;
+          const y = 300 + Math.floor(index / 2) * 150;
+          const suffix = index >= 4 ? ' kg' : '';
+          const prefix = index < 4 ? '₹' : '';
+          return `
+            <text x="${x}" y="${y}" fill="#9ca3af" font-family="Arial" font-size="20">${item[0]}</text>
+            <text x="${x}" y="${y + 48}" fill="#fff7ed" font-family="Arial" font-size="40" font-weight="700">${prefix}${Number(item[1]).toLocaleString('en-IN')}${suffix}</text>
+          `;
+        })
+        .join('')}
+    </svg>
+  `;
+
+  return new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+}
+
+function buildProductReportPdfBlob(dashboard: ProductDashboardResponse) {
+  const text = buildProductReportText(dashboard);
+  const lines = text.split('\n').flatMap((line) => wrapPdfLine(line, 82));
+  const streamLines = [
+    'BT',
+    '/F1 11 Tf',
+    '50 790 Td',
+    '14 TL',
+    ...lines.slice(0, 52).map((line, index) =>
+      `${index === 0 ? '' : 'T* '}${pdfText(line)} Tj`
+    ),
+    'ET',
+  ];
+  const stream = streamLines.join('\n');
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj',
+    `5 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((object) => {
+    offsets.push(pdf.length);
+    pdf += `${object}\n`;
+  });
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
+  offsets.slice(1).forEach((offset) => {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  });
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+
+  return new Blob([pdf], { type: 'application/pdf' });
+}
+
+function printProductReport(dashboard: ProductDashboardResponse) {
+  const printWindow = window.open('', '_blank', 'noopener,noreferrer,width=900,height=1200');
+  if (!printWindow) {
+    downloadBlob(buildProductReportPdfBlob(dashboard), `${safeFileName(dashboard.product.name)}-report.pdf`);
+    return;
+  }
+
+  printWindow.document.write(buildProductReportHtml(dashboard));
+  printWindow.document.close();
+  printWindow.focus();
+  printWindow.print();
+}
+
+function buildProductReportHtml(dashboard: ProductDashboardResponse) {
+  const rows = [
+    ...dashboard.sales.map((sale) => ['Sale', formatDisplayDate(sale.sale_date ?? sale.created_at), sale.seller, `${sale.quantity} kg`, sale.amount]),
+    ...dashboard.expenses.map((expense) => ['Expense', formatDisplayDate(expense.expense_date ?? expense.created_at), expense.expense_name, '', expense.amount]),
+    ...dashboard.investments.map((investment) => ['Investment', formatDisplayDate(investment.investment_date ?? investment.created_at), investment.partner, '', investment.amount]),
+  ];
+
+  return `<!doctype html>
+    <html>
+      <head>
+        <title>${escapeHtml(dashboard.product.name)} Report</title>
+        <style>
+          @page { size: A4; margin: 18mm; }
+          body { font-family: Arial, sans-serif; color: #171412; }
+          h1 { margin: 0 0 6px; }
+          .muted { color: #6b625c; }
+          .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 24px 0; }
+          .card { border: 1px solid #eadfd6; border-radius: 14px; padding: 14px; }
+          .label { color: #8a8178; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+          .value { margin-top: 6px; font-size: 22px; font-weight: 700; }
+          table { width: 100%; border-collapse: collapse; margin-top: 18px; }
+          th, td { border-bottom: 1px solid #eadfd6; padding: 10px 8px; text-align: left; font-size: 12px; }
+          th { color: #6b625c; text-transform: uppercase; letter-spacing: .06em; }
+        </style>
+      </head>
+      <body>
+        <h1>${escapeHtml(dashboard.product.name)} Report</h1>
+        <p class="muted">Generated ${escapeHtml(formatDisplayDate(new Date().toISOString()))}</p>
+        <div class="grid">
+          ${[
+            ['Revenue', dashboard.summary.revenue, '₹'],
+            ['Expenses', dashboard.summary.expenses, '₹'],
+            ['Investment', dashboard.summary.investments, '₹'],
+            ['Profit', dashboard.summary.profit, '₹'],
+            ['Stock', dashboard.summary.stock, ''],
+            ['Remaining', dashboard.summary.remainingInventory, ''],
+          ]
+            .map(([label, value, prefix]) => `<div class="card"><div class="label">${label}</div><div class="value">${prefix}${Number(value).toLocaleString('en-IN')}${prefix ? '' : ' kg'}</div></div>`)
+            .join('')}
+        </div>
+        <h2>Transaction History</h2>
+        <table>
+          <thead><tr><th>Type</th><th>Date</th><th>Name</th><th>Qty</th><th>Amount</th></tr></thead>
+          <tbody>
+            ${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(String(cell ?? ''))}</td>`).join('')}</tr>`).join('')}
+          </tbody>
+        </table>
+      </body>
+    </html>`;
+}
+
+function wrapPdfLine(line: string, length: number) {
+  if (!line) return [''];
+  const chunks: string[] = [];
+  for (let index = 0; index < line.length; index += length) {
+    chunks.push(line.slice(index, index + length));
+  }
+  return chunks;
+}
+
+function pdfText(value: string) {
+  return `(${String(value).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')})`;
+}
+
+function escapeHtml(value: string) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function escapeXml(value: string) {
+  return escapeHtml(value);
 }
 
 function SettingsPanel({
