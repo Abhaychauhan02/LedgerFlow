@@ -2,16 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Boxes, HandCoins, PackagePlus, Plus, ShoppingBag, Receipt, Wallet, X } from 'lucide-react';
+import { PackagePlus, Plus, ShoppingBag, Receipt, Wallet, X } from 'lucide-react';
 
 type Props = {
   onAddSale: () => void;
   onAddExpense: () => void;
   onAddInvestment: () => void;
   onAddLot: () => void;
-  onAddProduct: () => void;
-  onAddWithdrawal: () => void;
-  onAddLoan: () => void;
 };
 
 export function Fab({
@@ -19,9 +16,6 @@ export function Fab({
   onAddExpense,
   onAddInvestment,
   onAddLot,
-  onAddProduct,
-  onAddWithdrawal,
-  onAddLoan,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -71,32 +65,11 @@ export function Fab({
       onClick: onAddInvestment,
     },
     {
-      label: 'Withdraw',
-      icon: Wallet,
-      tint: 'text-success',
-      bg: 'bg-success/10',
-      onClick: onAddWithdrawal,
-    },
-    {
-      label: 'Internal Loan',
-      icon: HandCoins,
-      tint: 'text-warning',
-      bg: 'bg-warning/10',
-      onClick: onAddLoan,
-    },
-    {
       label: 'New Lot',
       icon: PackagePlus,
       tint: 'text-primary',
       bg: 'bg-primary/10',
       onClick: onAddLot,
-    },
-    {
-      label: 'Add Product',
-      icon: Boxes,
-      tint: 'text-primary',
-      bg: 'bg-primary/10',
-      onClick: onAddProduct,
     },
   ];
 

@@ -1,13 +1,12 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Archive, Boxes, LayoutDashboard, Receipt, Settings, ShoppingBag, Users } from 'lucide-react';
+import { Archive, LayoutDashboard, Receipt, Settings, ShoppingBag, Users } from 'lucide-react';
 
-export type View = 'dashboard' | 'products' | 'sales' | 'expenses' | 'partners' | 'history' | 'settings';
+export type View = 'dashboard' | 'sales' | 'expenses' | 'partners' | 'history' | 'settings';
 
 const items: { id: View; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'products', label: 'Products', icon: Boxes },
   { id: 'sales', label: 'Sales', icon: ShoppingBag },
   { id: 'expenses', label: 'Expenses', icon: Receipt },
   { id: 'partners', label: 'Partners', icon: Users },

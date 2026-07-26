@@ -10,7 +10,6 @@ const api = axios.create({
 
 export type DashboardLot = {
   id: string;
-  product_id?: string | number | null;
   lot_name: string;
   total_investment: number | string;
   purchased_kg: number | string;
@@ -74,25 +73,6 @@ export type BusinessSettings = {
   currency: string;
 };
 
-export type ProductRecord = {
-  id: string | number;
-  name: string;
-  description?: string | null;
-  created_at?: string;
-  updated_at?: string;
-};
-
-export type ProductSummary = {
-  revenue: number;
-  sales: number;
-  expenses: number;
-  investments: number;
-  profit: number;
-  stock: number;
-  remainingInventory: number;
-  totalLots: number;
-};
-
 export type LotRecord = DashboardLot & {
   revenue?: number | string;
   total_expenses?: number | string;
@@ -108,16 +88,6 @@ export type DashboardResponse = {
   investments?: DashboardInvestment[];
   summary: DashboardSummary;
   lots?: LotRecord[];
-};
-
-export type ProductDashboardResponse = {
-  success: boolean;
-  product: ProductRecord;
-  summary: ProductSummary;
-  lots: LotRecord[];
-  sales: DashboardSale[];
-  expenses: DashboardExpense[];
-  investments: DashboardInvestment[];
 };
 
 export type PartnerWallet = {
@@ -195,13 +165,7 @@ export type CreateLotPayload = {
   lot_name: string;
   total_investment: number;
   purchased_kg: number;
-  selling_price: number;
-  product_id?: string | number | null;
-};
-
-export type CreateProductPayload = {
-  name: string;
-  description?: string;
+  selling_price?: number;
 };
 
 export type CreateWithdrawalPayload = {
@@ -237,26 +201,6 @@ export const getDashboard = async () => {
 
 export const getLots = async () => {
   const { data } = await api.get<CollectionResponse<LotRecord>>('/lots');
-  return data;
-};
-
-export const getProducts = async () => {
-  const { data } = await api.get<CollectionResponse<ProductRecord>>('/products');
-  return data;
-};
-
-export const createProduct = async (payload: CreateProductPayload) => {
-  const { data } = await api.post<MutationResponse<ProductRecord>>('/products', payload);
-  return data;
-};
-
-export const deleteProduct = async (id: string | number) => {
-  const { data } = await api.delete<MutationResponse<ProductRecord>>(`/products/${id}`);
-  return data;
-};
-
-export const getProductDashboard = async (id: string | number) => {
-  const { data } = await api.get<ProductDashboardResponse>(`/products/${id}/dashboard`);
   return data;
 };
 

@@ -1,16 +1,13 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Boxes, HandCoins, PackagePlus, Plus, Receipt, Wallet } from 'lucide-react';
+import { PackagePlus, Plus, Receipt, Wallet } from 'lucide-react';
 
 type Props = {
   onAddSale: () => void;
   onAddExpense: () => void;
   onAddInvestment: () => void;
   onAddLot: () => void;
-  onAddProduct: () => void;
-  onAddWithdrawal: () => void;
-  onAddLoan: () => void;
 };
 
 export function QuickActions({
@@ -18,9 +15,6 @@ export function QuickActions({
   onAddExpense,
   onAddInvestment,
   onAddLot,
-  onAddProduct,
-  onAddWithdrawal,
-  onAddLoan,
 }: Props) {
   const actions = [
     {
@@ -42,27 +36,9 @@ export function QuickActions({
       className: 'border border-white/8 bg-card/95 text-foreground shadow-card',
     },
     {
-      label: 'Withdraw',
-      icon: Wallet,
-      onClick: onAddWithdrawal,
-      className: 'border border-white/8 bg-card/95 text-foreground shadow-card',
-    },
-    {
-      label: 'Loan',
-      icon: HandCoins,
-      onClick: onAddLoan,
-      className: 'border border-white/8 bg-card/95 text-foreground shadow-card',
-    },
-    {
       label: 'New Lot',
       icon: PackagePlus,
       onClick: onAddLot,
-      className: 'border border-white/8 bg-card/95 text-foreground shadow-card',
-    },
-    {
-      label: 'Add Product',
-      icon: Boxes,
-      onClick: onAddProduct,
       className: 'border border-white/8 bg-card/95 text-foreground shadow-card',
     },
   ];

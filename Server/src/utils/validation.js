@@ -16,6 +16,16 @@ export function parsePositiveNumber(value, fieldName) {
   return number;
 }
 
+export function parseNonNegativeNumber(value, fieldName) {
+  const number = Number(value);
+
+  if (!Number.isFinite(number) || number < 0) {
+    throw new ValidationError(`${fieldName} must be zero or greater.`);
+  }
+
+  return number;
+}
+
 export function requireText(value, fieldName) {
   const text = String(value ?? "").trim();
 

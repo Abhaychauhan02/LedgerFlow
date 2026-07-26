@@ -1,7 +1,7 @@
 import { supabase } from "../config/supabase.js";
 import { mapLotsWithMetrics } from "../utils/lotMetrics.js";
 import { isMissingTableError } from "../utils/tableErrors.js";
-import { getErrorStatus, parsePositiveNumber, requireText } from "../utils/validation.js";
+import { getErrorStatus, parsePositiveNumber, parseNonNegativeNumber, requireText } from "../utils/validation.js";
 
 async function fetchLotHistory() {
   const [{ data: lots, error: lotsError }, { data: sales, error: salesError }, { data: expenses, error: expensesError }] =
@@ -20,22 +20,18 @@ async function fetchLotHistory() {
 
 export const createLot = async (req, res) => {
   try {
-    const { lot_name, total_investment, purchased_kg, selling_price, product_id } = req.body;
+    const { lot_name, total_investment, purchased_kg, selling_price } = req.body;
     const lotName = requireText(lot_name, "Lot name");
     const investment = parsePositiveNumber(total_investment, "Investment");
     const purchasedKg = parsePositiveNumber(purchased_kg, "Purchased stock");
-    const sellingPrice = parsePositiveNumber(selling_price, "Selling price");
+    const sellingPrice = selling_price !== undefined && selling_price !== null && selling_price !== ""
+      ? parseNonNegativeNumber(selling_price, "Selling price")
+      : 0;
 
-    let closeQuery = supabase
+    const { error: closeError } = await supabase
       .from("lots")
       .update({ status: "Closed" })
       .eq("status", "Running");
-
-    if (product_id !== undefined && product_id !== null && product_id !== "") {
-      closeQuery = closeQuery.eq("product_id", product_id);
-    }
-
-    const { error: closeError } = await closeQuery;
 
     if (closeError) {
       return res.status(400).json({
@@ -54,7 +50,6 @@ export const createLot = async (req, res) => {
           sold_kg: 0,
           remaining_kg: purchasedKg,
           selling_price: sellingPrice,
-          ...(product_id !== undefined && product_id !== null && product_id !== "" ? { product_id } : {}),
           status: "Running",
         },
       ])
@@ -83,7 +78,7 @@ export const createLot = async (req, res) => {
 export const updateLot = async (req, res) => {
   try {
     const { id } = req.params;
-    const { lot_name, total_investment, purchased_kg, selling_price, status, product_id } = req.body;
+    const { lot_name, total_investment, purchased_kg, selling_price, status } = req.body;
 
     if (status === "Running") {
       const { error: closeError } = await supabase
@@ -104,8 +99,7 @@ export const updateLot = async (req, res) => {
       ...(lot_name !== undefined ? { lot_name: requireText(lot_name, "Lot name") } : {}),
       ...(total_investment !== undefined ? { total_investment: parsePositiveNumber(total_investment, "Investment") } : {}),
       ...(purchased_kg !== undefined ? { purchased_kg: parsePositiveNumber(purchased_kg, "Purchased stock") } : {}),
-      ...(selling_price !== undefined ? { selling_price: parsePositiveNumber(selling_price, "Selling price") } : {}),
-      ...(product_id !== undefined ? { product_id: product_id || null } : {}),
+      ...(selling_price !== undefined ? { selling_price: selling_price !== null && selling_price !== "" ? parseNonNegativeNumber(selling_price, "Selling price") : 0 } : {}),
       ...(status !== undefined ? { status } : {}),
     };
 
@@ -255,11 +249,26 @@ export const deleteLot = async (req, res) => {
       });
     }
 
-    if ((sales?.length ?? 0) > 0 || (expenses?.length ?? 0) > 0 || (!isMissingTableError(investmentsError) && (investments?.length ?? 0) > 0)) {
-      return res.status(400).json({
-        success: false,
-        error: "This lot already contains business transactions and cannot be deleted.",
-      });
+    const deletePromises = [];
+    if ((sales?.length ?? 0) > 0) {
+      deletePromises.push(supabase.from("sales").delete().eq("lot_id", id));
+    }
+    if ((expenses?.length ?? 0) > 0) {
+      deletePromises.push(supabase.from("expenses").delete().eq("lot_id", id));
+    }
+    if (!isMissingTableError(investmentsError) && (investments?.length ?? 0) > 0) {
+      deletePromises.push(supabase.from("investments").delete().eq("lot_id", id));
+    }
+
+    if (deletePromises.length > 0) {
+      const results = await Promise.all(deletePromises);
+      const deleteError = results.find((r) => r.error)?.error;
+      if (deleteError) {
+        return res.status(400).json({
+          success: false,
+          error: "Failed to delete associated transactions: " + deleteError.message,
+        });
+      }
     }
 
     const shouldPromoteLatestClosedLot = targetLot?.status === "Running";

@@ -105,42 +105,30 @@ export const updateSettings = async (req, res) => {
 export const deleteAllData = async (_req, res) => {
   try {
     const [
-      withdrawalsError,
-      loansError,
       salesError,
       expensesError,
       investmentsError,
       lotsError,
-      productsError,
     ] = await Promise.all([
-      clearTable("withdrawals"),
-      clearTable("internal_loans"),
       clearTable("sales"),
       clearTable("expenses"),
       clearTable("investments"),
       clearTable("lots"),
-      clearTable("products"),
     ]);
 
     if (
-      withdrawalsError ||
-      loansError ||
       salesError ||
       expensesError ||
       investmentsError ||
-      lotsError ||
-      productsError
+      lotsError
     ) {
       return res.status(400).json({
         success: false,
         error:
-          withdrawalsError?.message ||
-          loansError?.message ||
           salesError?.message ||
           expensesError?.message ||
           investmentsError?.message ||
-          lotsError?.message ||
-          productsError?.message,
+          lotsError?.message,
       });
     }
 
